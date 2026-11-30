@@ -1,39 +1,45 @@
 ---
 name: rt-test-audit
-description: Audit the existing tests under a path in a Swift app or pipeline package, removing the ones that cannot catch a defect or repeat proof another test gives, with the production code only they use. Add `campaign` to account for every test.
+description: Audit the existing tests under a path, or the tests a branch adds or changes (`diff`), in a Swift app or pipeline package, removing the ones that cannot catch a defect or repeat proof another test gives, with the production code only they use. Add `campaign` to a path to account for every test.
 disable-model-invocation: true
-argument-hint: "<path> [stack] [campaign]"
+argument-hint: "<path | diff> [stack] [campaign]"
 ---
 
 # RT test audit
 
 A **test audit** removes or repairs existing tests that cannot catch a defect or that repeat proof another test already gives, and deletes the **test-only seams** they needed. Each **contract** has one **owner** and one **keeper**, the test that proves it. The audit edits in **batches**, one owner per batch and one commit per batch. Commits stay local; the user pushes.
 
-An audit returns a few certain candidates; a test you are unsure of stands. A **campaign** (the `campaign` argument) accounts for every test under the path instead.
+An audit returns a few certain candidates; a test you are unsure of stands. A **campaign** (the `campaign` argument) accounts for every test under the path instead. A **diff audit** (`diff` in place of the path) judges only the tests the branch's committed changes add or change, against proof anywhere in the repo.
+
+**The scope** is the test files under the path or, in a diff audit, the test files the diff touches.
 
 `<skill>` below is this skill's base directory, and `<review folder>` is `<skill>/../rt-code-review/`.
 
 ## 1. Resolve the scope
 
-The first argument is the path. After it, in any order: a stack (a folder name in `<review folder>/stacks/`) and the word `campaign`. Stop with one sentence when the path is missing or does not exist, another argument is neither, `git status --porcelain` prints anything, or the current branch is the default branch.
+The first argument is the path, or `diff` for a diff audit; a folder named `diff` is passed as `./diff`. After it, in any order: a stack (a folder name in `<review folder>/stacks/`) and the word `campaign`. Stop with one sentence when the path is missing or does not exist, another argument is neither, `diff` comes with `campaign`, `git status --porcelain` prints anything, or the current branch is the default branch.
 
 Pick the stack as the `Stack` section of `<review folder>/target.md` says, with `git ls-files` as the list-files command. With none or several, stop, say which matched, and ask for the stack as an argument. Read `<review folder>/stacks/<stack>/stack.md`.
+
+With `diff`, set `BASE=$(git merge-base <default> HEAD)`, with `<default>` as the Branch work row of `<review folder>/target.md` finds it. The diff's tests are the test declarations that `git diff BASE HEAD` adds or that a changed hunk sits inside, in files the stack's test framework collects. Stop with one sentence when the diff touches no such file.
 
 Record `PRE_AUDIT=$(git rev-parse HEAD)` and make the run folder `/tmp/rt-test-audit/runs/<repo>-<branch>-<YYYYmmdd-HHMMSS>/` (`/` in the branch becomes `-`). It holds every file this run writes, so a long run can resume from it.
 
 With `campaign`, follow [`campaign.md`](campaign.md) now, in place of steps 2 to 5.
 
-**Done when** the path, stack, mode, `PRE_AUDIT` and run folder are set.
+**Done when** the scope, stack, mode, `PRE_AUDIT` and run folder are set, with `BASE` too in a diff audit.
 
 ## 2. Baseline
 
 Read [`proof.md`](proof.md) and run the baseline it describes.
 
-**Done when** every test file under the path has a recorded pass, fail or not run.
+**Done when** every test file in the scope has a recorded pass, fail or not run.
 
 ## 3. Find the candidates
 
-Read [`judging.md`](judging.md) and the rule files it names. Read every test file under the path in full. Mark each test that `judging.md` condemns **Fix**, **Consolidate** or **Delete**, with every evidence line it asks for. A test that fails at baseline goes to `Defects` in `proof.md`, never to the candidates.
+Read [`judging.md`](judging.md) and the rule files it names. Read every test file in the scope in full. Mark each test that `judging.md` condemns **Fix**, **Consolidate** or **Delete**, with every evidence line it asks for. A test that fails at baseline goes to `Defects` in `proof.md`, never to the candidates.
+
+In a diff audit, mark only the diff's tests, each judged as a whole declaration, and look for keepers and overlapping proof across the whole repo. When a diff test is the stronger proof of a contract that an older test outside the diff also proves, the older test stands and goes to `Follow-ups` with the path audit that would judge it.
 
 Group the candidates into batches by owner, and write them to `<run folder>/candidates.md`.
 
@@ -63,7 +69,7 @@ After the last batch, run the whole suite once as `proof.md` says.
 Count the lines with `git diff --numstat PRE_AUDIT`: files the stack's test framework collects, with their fixtures and helpers, are tests and support; the rest are production. Reply with only this, leaving out empty sections:
 
 ```
-<path> · <stack> · <audit | campaign> · <PRE_AUDIT short>..<HEAD short>
+<path | branch> · <stack> · <audit | diff audit | campaign> · <PRE_AUDIT short>..<HEAD short>
 
 | Batch | Commit or held | Removed | Fixed | Seams deleted |
 |---|---|---|---|---|
@@ -83,6 +89,7 @@ Defects:
 
 Follow-ups:
 - <an ownership rule worth adding to the repo's CLAUDE.md, or a discrepancy outside the audit>
+- `<file:line>` <older test>: repeats <diff test>. Run: `/rt-test-audit <folder>`
 
 Next step: run `/rt-code-review` on this branch, then push when ready.
 ```
