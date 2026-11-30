@@ -11,7 +11,7 @@ A command that cannot run, such as a tool that is not installed or a package tha
 
 ## Baseline
 
-Before any edit, run the suite once and write to `<run folder>/baseline.md` each test file's result at `PRE_AUDIT`: pass, fail or not run.
+Before any edit, run the suite once and write to `<run folder>/baseline.md` each test file's result at `PRE_AUDIT`: pass, fail or not run. In a diff audit, swift-app narrows the run to the test files the diff touches; when judging names a keeper in another file, run that file and add its result before the keeper is named.
 
 ## A test is proof when
 

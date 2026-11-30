@@ -137,7 +137,7 @@ _Avoid_: minor, suggestion
 ### Test audit
 
 **Test audit**:
-A deliberate pass over existing tests that removes or repairs the ones that cannot catch a defect or repeat proof another test already gives, with the production code only they use. It judges tests that already exist, not a change.
+A deliberate pass over existing tests that removes or repairs the ones that cannot catch a defect or repeat proof another test already gives, with the production code only they use. It judges the existing tests under a path, or, as a diff audit, the tests the current branch adds or changes.
 _Avoid_: test cleanup, test review, pruning
 
 **Campaign**:
@@ -195,7 +195,7 @@ A comment that a comment audit keeps because its meaning is below the ADR bar an
 _Avoid_: allowed comment, keeper
 
 **Diff audit**:
-A comment audit of the comments that the current branch's committed and uncommitted changes add or sit inside, started with `diff`. It leaves its edits uncommitted, for the user to commit with their work.
+A comment audit or test audit of what the current branch's changes add or sit inside, started with `diff`. A comment diff audit covers committed and uncommitted changes and leaves its edits uncommitted, for the user to commit with their work. A test diff audit covers committed changes only and commits each batch.
 _Avoid_: branch audit, quick audit
 
 **License header**:
