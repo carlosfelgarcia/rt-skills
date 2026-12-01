@@ -24,6 +24,10 @@ _Avoid_: batch, group, slice
 What the QA reviewer returns for each changed async function that writes stored state: one row per `await`, naming the entry points that can run while the function is suspended and what each reads, and where each failure branch leaves each field and which later call recovers it.
 _Avoid_: trace table, state table
 
+**Coverage report**:
+What the main session gives the Test reviewer of a first review: for each production file, the added lines that no test ran and the added lines that ran in part (the line ran, a part of it did not, such as a `guard`'s `else`), from one test pass with coverage. It holds facts and judges nothing.
+_Avoid_: diff coverage, untested lines, coverage check
+
 **Target**:
 The change a code review judges or a walkthrough explains.
 _Avoid_: review target, scope, input
