@@ -57,8 +57,8 @@ class RenderFixture(unittest.TestCase):
 
     def test_change_entries(self):
         self.assertIn('<ol class="change-index"><li><a href="#change-1"><span class="num">1</span>'
-                      '<span class="title">Save the draft when the composer closes</span>', self.html)
-        self.assertIn('<li><a href="#change-2"><span class="num">2</span><span class="title">Write drafts in the version 2 shape'
+                      '<span class="title">Closing the message window keeps the text</span>', self.html)
+        self.assertIn('<li><a href="#change-2"><span class="num">2</span><span class="title">Drafts are saved in a new format'
                       '</span>', self.html)
         second = self.html[self.html.index('id="change-2"'):]
         self.assertLess(second.index("<h4>Before</h4>"), second.index("<h4>Now</h4>"))
@@ -79,7 +79,7 @@ class RenderFixture(unittest.TestCase):
     def test_the_nav_lists_each_section_change_and_lane(self):
         nav = self.html[self.html.index('<nav class="toc"'):self.html.index("</nav>")]
         self.assertIn('<a href="#reversibility">Reversibility</a>', nav)
-        self.assertIn('<li><a href="#change-2"><span class="num">2</span> Write drafts in the version 2 shape</a></li>'
+        self.assertIn('<li><a href="#change-2"><span class="num">2</span> Drafts are saved in a new format</a></li>'
                       '<li><a href="#other-changes">Other changes</a></li>', nav)
         self.assertIn('<a href="#architecture">Architecture <span class="count">1</span></a>', nav)
         self.assertIn('<a href="#qa">QA <span class="count">2</span></a>', nav)
@@ -91,10 +91,54 @@ class RenderFixture(unittest.TestCase):
                       '<a href="#finding-A1">A1</a> (5/10)</p>', first)
         self.assertNotIn("A2", first)
         q1 = self.html[self.html.index('id="finding-Q1"'):]
-        self.assertIn('<dt>In</dt><dd><a href="#change-1">1. Save the draft when the composer closes</a> · '
-                      '<a href="#change-2">2. Write drafts in the version 2 shape</a></dd>', q1[:q1.index("</article>")])
+        self.assertIn('<dt>In</dt><dd><a href="#change-1">1. Closing the message window keeps the text</a> · '
+                      '<a href="#change-2">2. Drafts are saved in a new format</a></dd>', q1[:q1.index("</article>")])
         a2 = self.html[self.html.index('id="finding-A2"'):]
         self.assertNotIn("<dt>In</dt>", a2[:a2.index("</article>")])
+
+    def test_an_entry_tells_its_scenario_and_keeps_the_code_in_its_technical_part(self):
+        first = self.html[self.html.index('id="change-1"'):self.html.index('id="change-2"')]
+        self.assertIn('<div class="scenario"><h4>Scenario</h4><p>Sam types a long reply, then closes the message window '
+                      'to check a date.</p><div class="pair story"><div class="side before"><h4>Before</h4>'
+                      '<p>When Sam opens the window again, the reply is gone.</p></div>', first)
+        plain, code = first.split('<details class="tech"><summary>Technical details</summary>')
+        self.assertLess(plain.index('<p class="why">'), plain.index('class="scenario"'))
+        self.assertNotIn("Sources/", plain)
+        self.assertIn('<div class="pair code"><div class="side before"><h4>Before</h4>', code)
+        self.assertIn('<h4 class="where">Where in the code</h4><ul><li><code>Sources/Composer/ComposerView.swift:40</code> '
+                      '(BASE): <code>onDisappear</code> does nothing</li>', code)
+        self.assertNotIn("has no Scenario", "".join(render.warnings))
+
+    def test_the_reversibility_and_other_changes_keep_their_paths_collapsed(self):
+        rev = self.html[self.html.index('id="reversibility"'):self.html.index('id="changes"')]
+        self.assertIn("<li>Drafts saved in the new format stay on the phone after a revert.", rev)
+        self.assertIn('<details class="tech"><summary>Where in the code</summary><ul><li><code>Sources/Drafts/DraftStore.swift:12'
+                      '</code>: writes drafts in the <code>version: 2</code> shape</li></ul></details>', rev)
+        self.assertIn('<details class="tech" id="other-changes"><summary>Other changes</summary><ul><li><code>README.md</code>',
+                      self.html)
+
+    def test_a_finding_tells_its_scenario_and_keeps_the_code_in_its_technical_part(self):
+        q1 = self.html[self.html.index('id="finding-Q1"'):]
+        q1 = q1[:q1.index("</article>")]
+        plain, code = q1.split('<details class="tech"><summary>Technical details</summary>')
+        self.assertIn('<h4>Goes wrong</h4><p>The draft is not saved, and the app says nothing.</p>', plain)
+        self.assertIn('<h4>Once fixed</h4><p>The app tells Kim that the draft was not saved.</p>', plain)
+        self.assertIn("<dt>Verification</dt><dd><strong>Unproven</strong>: The swift-app stack has no Host probes section.</dd>",
+                      plain)
+        self.assertNotIn("Sources/", plain)
+        self.assertIn("<dt>Where</dt><dd><code>Sources/Drafts/DraftStore.swift:12</code></dd>", code)
+        self.assertIn("<dt>Evidence</dt><dd><p><code>Sources/Drafts/DraftStore.swift:12</code>", code)
+        self.assertIn("<p>Probe:</p>", code)
+
+    def test_a_verifier_scenario_replaces_the_reviewers(self):
+        a1 = self.html[self.html.index('id="finding-A1"'):]
+        a1 = a1[:a1.index("</article>")]
+        self.assertIn("A developer adds a format check to the draft store.", a1)
+        self.assertNotIn("A developer changes how drafts are saved.", a1)
+        self.assertIn('<span class="tag">scenario revised by verification</span>', a1)
+        self.assertIn('<details class="tech"><summary>Technical details</summary><dl><dt>Where</dt>', a1)
+        self.assertIn('<pre class="mermaid">graph LR', a1[a1.index('class="tech"'):])
+        self.assertIn("- **Scenario:** A developer adds a format check", self.findings_md.read_text())
 
 
 def finding(fid, origin=None, at_base=None, verdict="Confirmed"):
@@ -273,7 +317,8 @@ class RenderPanel(unittest.TestCase):
 
 
 SUMMARY = ("### Overview\nThe composer saves drafts.\n\n### Change: Save the draft on close\n"
-           "- **Files:** `Sources/A.swift`\n- **Why:** Drafts were lost.\n\n#### Before\nNothing saved.\n```text\nclose()\n```\n\n"
+           "- **Files:** `Sources/A.swift`\n- **Why:** Drafts were lost.\n- **Scenario:** Sam closes the window.\n"
+           "- **Before:** The text is gone.\n- **Now:** The text stays.\n\n#### Before\nNothing saved.\n```text\nclose()\n```\n\n"
            "#### Now\nIt saves.\n```text\nclose() -> save()\n```\n")
 
 
@@ -343,7 +388,8 @@ class RenderPieces(unittest.TestCase):
 
     def test_an_entry_with_a_missing_part_renders_with_a_warning(self):
         e = render.change_entry(3, "t", "- **Why:** w.\n\n#### Before\nOld.")
-        self.assertEqual((e["before"], e["now"], e["files"]), ("Old.", "", []))
+        self.assertEqual((e["before"], e["now"], e["files"], e["scenario"]), ("Old.", "", [], None))
+        self.assertIn("summary.md: change entry 3 has no Scenario", render.warnings)
         self.assertIn("summary.md: change entry 3 has no '#### Now' view", render.warnings)
         self.assertIn("summary.md: change entry 3 has no Files line, so no finding links to it", render.warnings)
         self.assertEqual(render.judge("T9", {"finding": "### t\n- **Score:** 5",

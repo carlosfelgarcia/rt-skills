@@ -40,6 +40,14 @@ _Avoid_: description, changelog
 One behavior change that the target makes, in the change summary: how it worked at BASE, how it works at the head, and why it changed. Small mechanical edits get no change entry.
 _Avoid_: bug, lesson, item
 
+**Plain layer**:
+The part of a change entry or finding that a reader who knows the app, but not its code, reads first: its title, why it matters and its scenario. It cites no file; the technical part under it holds the code and the citations.
+_Avoid_: summary, non-technical version, TL;DR
+
+**Scenario**:
+A short story that shows one change entry or one finding through the steps a person takes, in words for someone who knows the app but not its code. For a change entry it tells what happened at BASE and what happens at the head; for a finding, how the issue goes wrong and what happens once it is fixed. A change that no user sees gets a scenario about the next developer or the calling code. It cites no file, and gives each technical term a short description.
+_Avoid_: example, story, use case, repro
+
 **Stack**:
 The kind of codebase a target belongs to, such as a Swift app or a pipeline package. It picks the rule sets the three reviewers apply.
 _Avoid_: language, platform, profile

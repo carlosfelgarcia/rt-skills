@@ -30,16 +30,19 @@ Report nothing else: no issue that is in the code at BASE, no row that is Dismis
 
 ## Findings
 
-Score each finding with `score.md`. At most 3 findings scored 1–3: keep the 3 that matter most. One claim per finding: a problem whose parts can be fixed apart is one finding per part.
+Score each finding with `score.md`. Write its title, `What`, `Why` and **scenario** as the **plain layer** that `plain-layer.md` defines; `Where`, `Fix` and `Structure` are the technical part. At most 3 findings scored 1–3: keep the 3 that matter most. One claim per finding: a problem whose parts can be fixed apart is one finding per part.
 
 Write in ASD-STE100 Simplified Technical English, with the reviewed repo's glossary terms. Return one block per finding, highest score first, and start your return with the first block's `###` line:
 
 ````
-### <title, under 10 words>
+### <plain title, under 10 words>
 - **Where:** `<path>:<line>`, as in the stack file's example
 - **Score:** <1 to 10> (<band>)
-- **What:** <one sentence: the problem>
-- **Why:** <one sentence: what goes wrong because of it>
+- **What:** <one plain sentence: the problem>
+- **Why:** <one plain sentence: what goes wrong because of it>
+- **Scenario:** <1 or 2 sentences: a person and what they do>
+- **Goes wrong:** <what happens with the issue>
+- **Once fixed:** <what happens after the fix>
 - **Fix:** <one sentence, or a short diff block>
 - **Structure:** <only for dependency direction or layering: modules and arrows, as in the stack file's example>
 - **Origin:** <only in a re-review: Added by a fix | Failed fix of <Run> <Finding>>

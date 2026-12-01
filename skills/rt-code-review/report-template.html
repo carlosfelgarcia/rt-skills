@@ -140,10 +140,27 @@
   .pair h4 { margin: 8px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em;
              color: var(--muted-foreground, #656d76); }
   .pair p { margin: 0 0 6px; }
-  [data-layout="stack"] .pair, [data-layout="auto"] .auto-stack .pair,
+  [data-layout="stack"] .pair.code, [data-layout="auto"] .auto-stack .pair.code,
   article.change[data-show="before"] .pair, article.change[data-show="now"] .pair { grid-template-columns: minmax(0, 1fr); }
   article.change[data-show="before"] .side.now, article.change[data-show="now"] .side.before { display: none; }
   @media (max-width: 900px) { .pair { grid-template-columns: minmax(0, 1fr); } .toolbar .hint { display: none; } }
+  .scenario { margin: 8px 0; max-width: 110ch; }
+  .scenario > h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em;
+                   color: var(--muted-foreground, #656d76); }
+  .scenario > p { margin: 0 0 6px; }
+  .scenario .pair h4 { margin: 8px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em;
+                       color: var(--muted-foreground, #656d76); }
+  .scenario .pair p { margin: 0 0 6px; }
+  article.finding .scenario { margin: 10px 0; }
+  article.finding dl + dl { margin-top: 8px; }
+  details.tech { margin: 10px 0 0; border-top: 1px dashed var(--border, #d8dee4); padding-top: 6px; }
+  details.tech > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted-foreground, #656d76); }
+  details.tech[open] > summary { margin-bottom: 8px; }
+  details.tech h4.where { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em;
+                          color: var(--muted-foreground, #656d76); }
+  details.tech ul { margin: 4px 0 0; padding-left: 20px; }
+  details#other-changes { margin-top: 20px; scroll-margin-top: 56px; }
+  details#other-changes > summary { font-size: 15px; color: inherit; }
   .diagram { position: relative; }
   .diagram pre.mermaid { cursor: zoom-in; }
   .diagram .enlarge { position: absolute; top: 18px; right: 8px; font: inherit; font-size: 12px; padding: 2px 8px; cursor: pointer;
@@ -286,7 +303,8 @@
 
   function autoStack() {
     entries.forEach(function (entry) {
-      var pair = entry.querySelector(".pair");
+      var pair = entry.querySelector(".pair.code");
+      if (!pair || !pair.getBoundingClientRect().width) return;
       var half = (pair.getBoundingClientRect().width - 16) / 2;
       var wide = Array.prototype.some.call(pair.querySelectorAll("pre:not(.mermaid), pre.mermaid svg"), function (el) {
         return naturalWidth(el) > half * 1.25;
@@ -302,6 +320,7 @@
 
   function openEntry(hash) {
     var target = hash && document.getElementById(hash.slice(1));
+    if (target && target.tagName === "DETAILS") target.open = true;
     var entry = target && target.closest && target.closest("article.change");
     if (entry && entry.classList.contains("folded")) {
       fold(entry, false);
@@ -318,6 +337,9 @@
       if (!b) return;
       if (b.hasAttribute("data-layout")) setLayout(b.getAttribute("data-layout"));
       if (b.hasAttribute("data-expand")) entries.forEach(function (e) { fold(e, b.getAttribute("data-expand") === "none"); });
+      if (b.hasAttribute("data-tech")) document.querySelectorAll("details.tech").forEach(function (d) {
+        d.open = b.getAttribute("data-tech") === "open";
+      });
     });
     entries.forEach(function (entry) {
       press(entry, "data-show", "both");
@@ -332,6 +354,9 @@
       });
     });
     autoStack();
+    document.querySelectorAll("article.change details.tech").forEach(function (d) {
+      d.addEventListener("toggle", function () { if (d.open) autoStack(); });
+    });
     var resizing;
     window.addEventListener("resize", function () { clearTimeout(resizing); resizing = setTimeout(autoStack, 150); });
   }
@@ -475,7 +500,16 @@
 <script type="module">
   import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
   mermaid.initialize({ startOnLoad: false, theme: "neutral" });
-  await mermaid.run({ querySelector: "pre.mermaid" });
+  async function drawWithClosedDetailsOpenSoTextIsMeasured() {
+    var closed = Array.prototype.filter.call(document.querySelectorAll("details"), function (d) { return !d.open; });
+    closed.forEach(function (d) { d.open = true; });
+    try {
+      await mermaid.run({ querySelector: "pre.mermaid" });
+    } finally {
+      closed.forEach(function (d) { d.open = false; });
+    }
+  }
+  await drawWithClosedDetailsOpenSoTextIsMeasured();
   window.rtDiagramsReady();
 </script>
 </body>
