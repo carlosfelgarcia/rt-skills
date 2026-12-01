@@ -108,7 +108,7 @@ With no commits since `PRE_FIX`, or a remaining failure of the fixes, skip the r
 
 ## 11. Summarise
 
-Reply with only this, leaving out empty sections. Re-review IDs read `re-review Q1`.
+Reply with only this, leaving out empty sections. Re-review IDs read `re-review Q1`. `<n>` counts the commits since `PRE_FIX`, and `clean` means the re-review has no finding that is not dismissed. When step 10 skipped the re-review, that line is `Re-review: skipped:` and why.
 
 ```
 <branch> · <report | bot> run · base <BASE> (<source>) · threshold <t>
@@ -123,7 +123,7 @@ Checks:
 - Ran: <command>: <passed | failed>
 - Not run: <check>: <reason>
 
-Re-review: <"skipped:" and why, or the rt-code-review counts table>
+Re-review of <n> fix commits (<PRE_FIX short SHA>..<HEAD short SHA>): <clean | the rt-code-review counts table>. The rest of the branch was last read by <source report file name>.
 Added by a fix:
 - re-review <ID> [<score>/10, <reviewer>] `file:line`: <What>, for each finding with this origin scored at or above both the threshold and its lane's gate
 Failed fix:
@@ -147,7 +147,7 @@ Reports: [<source report file name>](<source report path>) · [<re-review report
 Next step: <one recommendation>
 ```
 
-**Done when** every finding is in the table, every check is under `Ran` or `Not run`, and the reply ends with exactly one next step, the first that applies:
+**Done when** every finding is in the table, every check is under `Ran` or `Not run`, the re-review line names the commits it judged or why it was skipped, and the reply ends with exactly one next step, the first that applies:
 
 1. A failure of the fixes remains: repair it.
 2. The re-review has an Added by a fix finding scored at or above both the threshold and its lane's gate, or a first Failed fix at or above the threshold, and this run's `Run` is below 3: run `/rt-fix-findings <re-review report>`, with the same `min=`.
