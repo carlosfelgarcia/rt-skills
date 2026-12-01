@@ -33,7 +33,7 @@ The kind of codebase a target belongs to, such as a Swift app or a pipeline pack
 _Avoid_: language, platform, profile
 
 **Change summariser**:
-The agent that writes the change summary: in a code review while the three reviewers work, and alone in a walkthrough.
+The agent that writes the change summary: in a code review while the reviewers work, and alone in a walkthrough.
 _Avoid_: fourth reviewer, summary reviewer
 
 **Walkthrough**:
@@ -45,7 +45,7 @@ How far a `git revert` of the whole target takes the world back: **Revert-safe**
 _Avoid_: risk, blast radius, severity of the change
 
 **Verifier**:
-The agent that checks one finding, whatever its score, and gives it a verdict.
+The agent that checks one finding, whatever its score, and gives it a verdict. In a panel, it runs on the panelist that did not find the finding.
 _Avoid_: checker, validator, second reviewer
 
 **Verdict**:
@@ -53,7 +53,7 @@ A verifier's judgement of one finding: **Confirmed** (the issue exists and its s
 _Avoid_: result, outcome
 
 **Dismissed finding**:
-A finding whose verdict is Not worth fixing or Refuted, a re-review finding whose origin is Before the fix run, or a bot finding that repeats a dismissed, skipped, held or open finding from an earlier review. The report keeps a dismissed finding that has a verdict, collapsed, with the verifier's reason.
+A finding whose verdict, or ruling, is Not worth fixing or Refuted, a re-review finding whose origin is Before the fix run, or a bot finding that repeats a dismissed, skipped, held or open finding from an earlier review. The report keeps a dismissed finding that has a verdict, collapsed, with the verifier's reason.
 _Avoid_: rejected finding, false positive
 
 **Unverified finding**:
@@ -133,6 +133,28 @@ _Avoid_: major, warning
 **Nit**:
 The band for scores 1 to 3: a finding about taste, or a wrong comment or name with no effect on behavior.
 _Avoid_: minor, suggestion
+
+### Panel
+
+**Panel**:
+A code review by two panelists of different model families. Each panelist reviews the target, and each finding goes to a verifier on the other panelist.
+_Avoid_: debate, cross-review, dual review
+
+**Panelist**:
+One of the two models of a panel. One of them is always the lead.
+_Avoid_: model A, model B, judge
+
+**Lead**:
+The Claude panelist of a panel, Opus by default. It rules on disputes.
+_Avoid_: chief, leader
+
+**Dispute**:
+A verdict from the other panelist that makes a finding of the lead Refuted or Not worth fixing, or regrades it into a different band.
+_Avoid_: disagreement, conflict
+
+**Ruling**:
+The lead's final verdict on a dispute, in the shape of a verdict. It replaces the disputed verdict as the finding's status.
+_Avoid_: final verdict, tiebreak
 
 ### Test audit
 
