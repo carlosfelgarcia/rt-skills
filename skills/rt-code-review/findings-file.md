@@ -55,7 +55,7 @@ One row per finding a fix run handled. `Run` counts fix runs on the branch from 
 |---|---|---|---|---|---|---|
 | 1 | Q1 | — | `path:line` | <What sentence> | Fixed | <short SHA> |
 | 2 | Q2 | Failed fix of 1 Q1 | `path:line` | <What sentence> | Fixed | <short SHA> |
-| 2 | T4 | Added by a fix | `path:line` | <What sentence> | Skipped | Score 5 below 8 for a finding a fix added |
+| 2 | T4 | Added by a fix | `path:line` | <What sentence> | Skipped | Score 5 below gate 8 for a finding a fix added |
 ````
 
 `Origin` is the finding's origin, or `—` for a finding of a first review or a bot. `Outcome` is Fixed, Dismissed, Held or Skipped.

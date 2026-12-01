@@ -63,3 +63,5 @@ A bot finding that repeats an earlier one has the reason `Repeats <ID>`. With a 
 ## Summary (step 11)
 
 A bot finding that matched an earlier finding names it in its `Commit or reason` cell: `Repeats <ID>` when dismissed, otherwise `matches <ID>` after its commit or reason. Add `, held` or `, open` when the earlier finding is Held or open.
+
+With no findings file, the second sentence of the re-review line is: "No `rt-code-review` report has read the rest of the branch."

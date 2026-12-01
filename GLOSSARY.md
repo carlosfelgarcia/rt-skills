@@ -65,7 +65,7 @@ A finding whose verdict, or ruling, is Not worth fixing or Refuted, a re-review 
 _Avoid_: rejected finding, false positive
 
 **Unverified finding**:
-A finding whose verifier failed or returned a block in the wrong shape. The report keeps it as the reviewer wrote it, with an `unverified` tag.
+A finding whose verifier ran and failed, returned a block in the wrong shape, or was refused at start twice. The report keeps it as the reviewer wrote it, with an `unverified` tag.
 _Avoid_: unchecked finding
 
 **Host probe**:
