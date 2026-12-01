@@ -54,7 +54,7 @@ When the findings file has a `Panel` line, this fix run's source is a **panel** 
 
 ## 5. Verify
 
-Start one verifier per marked finding, in one message, as step 3 of `<review folder>/SKILL.md` says, including its host probes. The prompt holds the finding's block alone: no earlier verdict, ruling, fix context or other bot's opinion.
+Start one verifier per marked finding as step 3 of `<review folder>/SKILL.md` says, including its waves, retries and host probes. The prompt holds the finding's block alone: no earlier verdict, ruling, fix context or other bot's opinion.
 
 ## 6. Sort
 

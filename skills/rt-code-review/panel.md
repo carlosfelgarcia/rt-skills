@@ -9,7 +9,7 @@ Every agent gets the prompt that `SKILL.md` gives its role. The panelist decides
 - **Lead agent**: one `Agent` call, with the `subagent_type` that `SKILL.md` names and `model: "opus"`.
 - **Delegated agent**: one `delegate_task` call, with `mode: "async"`, `role: "review"`, the other panelist's `providerInstanceId` and `model` as `target`, and its effort option (`reasoning_effort`, `reasoning`, `effort` or `thought_level`, as `orchestrator_capabilities` lists it) at `high` in `target.options`. Its `task` is "You are a read-only agent: you read files and run read-only git commands, and the checkout stays as you found it." and then the prompt. Its result is the task's `summary`.
 
-Start agents in **waves**. One message starts every agent of a wave, with at most 20 delegated agents. Call `t3_background_wait` with the wave's task IDs, and read each task with `task_status` when its completion arrives. A delegated agent that ends in an error, or with no summary, has failed.
+Start agents in waves, as step 3 of `SKILL.md` defines, with lead and delegated agents in the same waves. Call `t3_background_wait` with the wave's task IDs, and read each task with `task_status` when its completion arrives. A delegated agent that ends in an error, or with no summary, has failed.
 
 **Guard.** Before the first wave, record `git status --porcelain` and `git rev-parse HEAD`. Run both again after each wave. When either differs, stop and say: "A panel agent changed the checkout, so the panel stopped." Show `git status --short`.
 
@@ -55,7 +55,7 @@ Start one verifier per finding, with the prompt of step 3 of `SKILL.md`. It runs
 | the other panelist | lead agent | Opus |
 | both | delegated agent | the other panelist |
 
-Start every lead verifier in the first wave. A failed verifier makes its finding Unverified, as step 3 says. Then run the host probes of the Unproven findings, as step 3 says.
+Put the lead verifiers in the first waves. Start a refused verifier once more, and make a finding Unverified, as step 3 says. Then run the host probes of the Unproven findings, as step 3 says.
 
 **Done when** every finding has a verdict, is Unverified, or has a probe result.
 
@@ -63,9 +63,9 @@ Start every lead verifier in the first wave. A failed verifier makes its finding
 
 A **dispute** is a verdict from the other panelist, on a finding that Opus found alone or with it, that is Refuted, Not worth fixing, or Regraded into a band other than the reviewer's score. A verdict that a host probe settled is not a dispute. When Opus verified the finding, its verdict is final.
 
-Start one lead agent per dispute, all in one message, with `subagent_type` `rt-skills:rt-verifier`. Prompt: the target block; "You are the lead of a panel. Read `<skill>/verifier-brief.md`, `<skill>/score.md` and `<skill>/stacks/<stack>/stack.md`, then follow them. A verifier on the other panelist disputes this finding, and its verdict comes after the finding. Trace the code yourself. Your verdict is the ruling, and it is final."; the finding's block; "Disputed verdict:" and the verdict's block; "Return your verdict in the shape the brief defines, and nothing else."
+Start one lead agent per dispute, in waves, with `subagent_type` `rt-skills:rt-verifier`. Prompt: the target block; "You are the lead of a panel. Read `<skill>/verifier-brief.md`, `<skill>/score.md` and `<skill>/stacks/<stack>/stack.md`, then follow them. A verifier on the other panelist disputes this finding, and its verdict comes after the finding. Trace the code yourself. Your verdict is the ruling, and it is final."; the finding's block; "Disputed verdict:" and the verdict's block; "Return your verdict in the shape the brief defines, and nothing else."
 
-The **ruling** replaces the disputed verdict as the finding's status. When it is Unproven, run its host probe as step 3 says. A failed lead agent, or a ruling with a line missing that its verdict needs, makes the finding Unverified.
+The **ruling** replaces the disputed verdict as the finding's status. When it is Unproven, run its host probe as step 3 says. Start a refused lead agent once more, as step 3 says. A lead agent that failed or was refused twice, or a ruling with a line missing that its verdict needs, makes the finding Unverified.
 
 **Done when** every dispute has a ruling, or its finding is Unverified.
 
