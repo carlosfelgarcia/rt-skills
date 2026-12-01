@@ -27,13 +27,15 @@ The panelists' names are `Opus` and the other panelist's model, such as `grok-4.
 
 ## 2. Review
 
-One wave: the Architecture, Test and QA reviewers as lead agents, the same three as delegated agents, and the change summariser as a lead agent. When a delegated reviewer fails, stop and say: "The <model> <lane> reviewer failed, so the panel stopped." Half a panel looks like a whole one in the report.
+The Architecture and Test reviewers and the QA reviewers (one per QA shard, as step 2 of `SKILL.md` says) as lead agents, the same reviewers as delegated agents, and the change summariser as a lead agent. When a delegated reviewer other than a follow-up fails, stop and say: "The <model> <lane> reviewer failed, so the panel stopped." Half a panel looks like a whole one in the report.
 
-**Done when** all seven agents have returned.
+Check each panelist's await tables on their own, as step 2 of `SKILL.md` says. A follow-up QA reviewer runs on the panelist that missed the functions, and its findings are that panelist's.
+
+**Done when** every agent has returned, and, for each panelist, every `async` function that step 2 of `SKILL.md` checks has an await table or is missing.
 
 ## 3. Merge
 
-Match the six reviewers' findings:
+Match the findings of both panelists' reviewers:
 
 - **Same claim at the same place**: two findings in one file, with `Where` lines at most 5 lines apart, that describe the same problem. They become one finding, with the lead's block and `Found by: both`, in the lead's lane.
 - **Partial overlap**: two findings at the same place that make different claims, in the same lane or not, such as a missing test and the bug it would catch. They stay two findings, and each names the other in `Related`.
@@ -41,9 +43,9 @@ Match the six reviewers' findings:
 
 When you are unsure whether two claims are the same, keep them apart and relate them.
 
-Give each finding its finding ID as step 3 of `SKILL.md` says. Within a lane, number the `both` findings first, then the lead's, then the other panelist's, each in its reviewer's order.
+Give each finding its finding ID as step 3 of `SKILL.md` says. Within a lane, number the `both` findings first, then the lead's, then the other panelist's, each in the order step 3 of `SKILL.md` gives.
 
-**Done when** every finding of the six reviewers is in exactly one merged finding, and each merged finding has an ID, a `Found by` and its `Related` IDs.
+**Done when** every reviewer's finding is in exactly one merged finding, and each merged finding has an ID, a `Found by` and its `Related` IDs.
 
 ## 4. Cross-verify
 
@@ -74,6 +76,7 @@ The **ruling** replaces the disputed verdict as the finding's status. When it is
 Continue with step 4 of `SKILL.md`, and add:
 
 - to `meta.md`: `- Panel: Opus, <other panelist>`;
+- to `qa-tables.md`: a `# <panelist>` heading before each panelist's sections;
 - to `findings.md`, per ID after its other blocks: `=== <ID> panel`, with `- **Found by:** <Opus | other panelist | both>`, `- **Verified by:** <panelist>` and, when it has any, `- **Related:** <IDs>`; and `=== <ID> ruling` with the ruling's block, when the lead ruled. A finding's `=== <ID> probe` belongs to its ruling when it has one.
 
-In step 5, the reply gets this line after the table: `Found by: Opus <n> · <other panelist> <n> · both <n>`. Count the findings that are not dismissed, from the status lines `render.py` prints.
+In step 5, the reply gets this line after the table: `Found by: Opus <n> · <other panelist> <n> · both <n>`. Count the findings that are not dismissed, from the status lines `render.py` prints. The `Await tables missing` line names the panelist before each list: `Opus: <functions> · <other panelist>: <functions>`.

@@ -40,10 +40,17 @@ Also: no network, strings with emoji or combined characters, other locales (deci
 
 Read the stack settings in the target block first: default isolation and upcoming features change which rules apply.
 
+**Await table.** For each changed async function that writes stored state (a stored property, a SwiftData model, a file or `UserDefaults`), fill one row per `await`, under this header as written:
+
+| `await` | Entry points of the type that can run while the function is suspended, and what each reads | Each failure branch: where it leaves each field, and the later call that recovers it |
+|---|---|---|
+
+A row with no recovery is a partial-state finding. A row where an entry point reads half-written state is a Reentrancy finding.
+
 Blocking:
 - **Unprotected shared state**: mutable state reached from two isolation domains with no actor, `@MainActor` or `Mutex` in between, such as an `@unchecked Sendable` class with a `var` written from a `Task`.
 - **Blocking waits in async code**: `DispatchSemaphore.wait()`, `DispatchGroup.wait()`, `Thread.sleep`, or a lock held across an `await`. They deadlock or starve the cooperative thread pool.
-- **Reentrancy**: an actor checks state before an `await` and acts on it after the `await` without a new check, and you can trace a wrong result, as in `if cache[id] == nil { cache[id] = await fetch(id) }`.
+- **Reentrancy**: the function acts after an `await` on state it checked before the `await`, with no new check, as in `if cache[id] == nil { cache[id] = await fetch(id) }`, or another entry point reads state the function has half written, and you can trace a wrong result.
 - **SwiftData across actors**: a `@Model` instance or a `ModelContext` crosses an actor boundary. → pass the `PersistentIdentifier` and fetch on the other side.
 - **UI state off the main actor**: UI-owned state changed from a nonisolated or background context. Report this only when the default isolation is not `MainActor`.
 

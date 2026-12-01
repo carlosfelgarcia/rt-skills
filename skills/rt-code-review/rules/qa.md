@@ -17,7 +17,7 @@ Trace each input the change accepts through these values, and the stack file's: 
 
 - Swallowed errors: an error dropped, caught and ignored, or only logged where the caller or the user never sees it.
 - Errors that hide their cause: a re-throw that drops the original error, a vague message, a wrong error type.
-- Partial state after a failure: a multi-step operation (save, then upload, then notify) that leaves earlier steps done when a later step fails.
+- Partial state after a failure: for each changed multi-step operation over stored state (save, then upload, then notify), trace each failure branch to where it leaves each field and to the later call that recovers it. A branch with no recovery is a finding.
 - Resources not released on failure: open files, connections, locks, and the stack file's resources.
 
 ## Regressions
