@@ -6,7 +6,7 @@ argument-hint: "[PR number | ref] [stack]"
 
 # RT walkthrough
 
-A **walkthrough** explains one **target** so the user understands it. The change summariser writes the **change summary**: a **change entry** for each behavior change, before and after, and why it changed. Nothing judges the code, so no reviewers, verifiers or findings take part. `<review folder>` below means `<this skill's base directory>/../rt-code-review/`.
+A **walkthrough** explains one **target** so the user understands it. The change summariser writes the **change summary**: a **change entry** for each behavior change, before and after, and why it changed, each told first in plain words with a **scenario**, for a reader who knows the app but not its code. Nothing judges the code, so no reviewers, verifiers or findings take part. `<review folder>` below means `<this skill's base directory>/../rt-code-review/`.
 
 ## 1. Resolve the target
 
@@ -18,8 +18,8 @@ Follow `<review folder>/target.md`. When no stack matches, or several do, carry 
 
 One `Agent` call, `subagent_type` `rt-skills:rt-change-summariser`, no model override. The prompt is the target block, then the role line, then "Return the change summary in the shape the file defines, and nothing else." The role line:
 
-- With a stack: "You are the change summariser. Read `<review folder>/change-summariser.md` and `<review folder>/stacks/<stack>/reversibility.md`, then follow them."
-- Without: "You are the change summariser. Read `<review folder>/change-summariser.md`, then follow it."
+- With a stack: "You are the change summariser. Read `<review folder>/change-summariser.md`, `<review folder>/plain-layer.md` and `<review folder>/stacks/<stack>/reversibility.md`, then follow them."
+- Without: "You are the change summariser. Read `<review folder>/change-summariser.md` and `<review folder>/plain-layer.md`, then follow them."
 
 **Done when** it has returned.
 

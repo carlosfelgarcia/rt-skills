@@ -7,7 +7,7 @@ argument-hint: "[PR number | ref] [stack] [panel[=<provider>/<model>]]"
 
 # RT code review
 
-Three reviewers judge one **target** in parallel, one lane each, using the rule sets of its **stack** (a folder in [`stacks/`](stacks/)). Alongside them, a change summariser writes the **change summary**: a **change entry** for each behavior change, before and after. A **verifier** then checks every finding and its **score**. `<skill>` below means this skill's base directory.
+Three reviewers judge one **target** in parallel, one lane each, using the rule sets of its **stack** (a folder in [`stacks/`](stacks/)). Alongside them, a change summariser writes the **change summary**: a **change entry** for each behavior change, before and after. A **verifier** then checks every finding and its **score**. Each entry and finding opens with a **plain layer** and a **scenario**, for a reader who knows the app but not its code ([`plain-layer.md`](plain-layer.md), ADR 0019). `<skill>` below means this skill's base directory.
 
 ## 1. Resolve the target
 
@@ -23,8 +23,8 @@ One `Agent` call each, in waves as step 3 defines, no model override, or `model:
 
 | Agent (`subagent_type`) | Role line: "You are the <role>. Read …, then follow them." | Returns |
 |---|---|---|
-| Architecture, Test and QA reviewer (`rt-skills:rt-reviewer`) | `<skill>/reviewer-brief.md`, `<skill>/score.md`, `<skill>/stacks/<stack>/stack.md`, and the lane's rule files `<skill>/rules/<lane>.md` and `<skill>/stacks/<stack>/<lane>.md`, `<lane>` being `architecture`, `test` or `qa` | `findings`; for the QA reviewer of a first review, `findings and await tables` |
-| Change summariser (`rt-skills:rt-change-summariser`) | `<skill>/change-summariser.md` and `<skill>/stacks/<stack>/reversibility.md` | the change summary |
+| Architecture, Test and QA reviewer (`rt-skills:rt-reviewer`) | `<skill>/reviewer-brief.md`, `<skill>/score.md`, `<skill>/plain-layer.md`, `<skill>/stacks/<stack>/stack.md`, and the lane's rule files `<skill>/rules/<lane>.md` and `<skill>/stacks/<stack>/<lane>.md`, `<lane>` being `architecture`, `test` or `qa` | `findings`; for the QA reviewer of a first review, `findings and await tables` |
+| Change summariser (`rt-skills:rt-change-summariser`) | `<skill>/change-summariser.md`, `<skill>/plain-layer.md` and `<skill>/stacks/<stack>/reversibility.md` | the change summary |
 
 **QA shards.** In a first review, count the added lines in **production files**: every changed file except tests and generated files. When the count is above the shard size, 600 added lines (a starting point to tune), split the production files into **QA shards**, and start one QA reviewer per shard. Take the files in path order, one type's files at a time, and start a new shard when the next type would take the current one above the shard size. All the files that declare or extend one type go in the same shard: find them with the target block's search command, such as `(class|struct|actor|enum|protocol) <Type>\b` and `extension <Type>\b`. A type above the shard size gets a shard to itself. Each shard's prompt adds, before the return line: "Your files: <list>. Report findings and await tables only for these files. Each `Where` is a line in them: for an issue in another file, such as a broken caller, it is the changed line in your files that causes it. An issue caused only by changes in other files belongs to the shard that holds them: leave it out."
 
@@ -40,7 +40,7 @@ In a re-review, `rt-fix-findings` passes a **fix context**. Add its header and t
 
 Give each finding its **finding ID**: `A`, `T` or `Q` for the lane, then 1, 2, … in the reviewer's order. The QA lane numbers on across its reviewers: the shards in the order of the shard list, then the follow-up. Skip to step 4 when there are none.
 
-Start one `rt-skills:rt-verifier` per finding, with the model override of step 2, in **waves**: a wave is one message that starts at most 20 agents, and the next wave starts when every agent of the one before has returned. Prompt: the target block; "You are the verifier. Read `<skill>/verifier-brief.md`, `<skill>/score.md` and `<skill>/stacks/<stack>/stack.md`, then follow them."; the finding's block exactly as returned, less its `Origin` line; "Return your verdict in the shape the brief defines, and nothing else." Never add a fix context.
+Start one `rt-skills:rt-verifier` per finding, with the model override of step 2, in **waves**: a wave is one message that starts at most 20 agents, and the next wave starts when every agent of the one before has returned. Prompt: the target block; "You are the verifier. Read `<skill>/verifier-brief.md`, `<skill>/score.md`, `<skill>/plain-layer.md` and `<skill>/stacks/<stack>/stack.md`, then follow them."; the finding's block exactly as returned, less its `Origin` line; "Return your verdict in the shape the brief defines, and nothing else." Never add a fix context.
 
 A verifier is **refused** when its start call returns an error and no agent output, as when the host's limit on concurrent agents is reached. Start each refused verifier once more, in a later wave.
 

@@ -149,6 +149,26 @@ def fill(template, values):
     return re.sub(r"\{\{([A-Z_]+)\}\}", lambda m: values[m.group(1)], template)
 
 
+def scenario(f, first, second):
+    """A Scenario field and its two outcome fields, as (setup, (label, text), (label, text)), or None."""
+    if not f.get("Scenario"):
+        return None
+    return f["Scenario"], (first, f.get(first, "")), (second, f.get(second, ""))
+
+
+def scenario_html(s):
+    if not s:
+        return ""
+    setup, (a, a_text), (b, b_text) = s
+    return ('<div class="scenario"><h4>Scenario</h4>%s<div class="pair story"><div class="side before"><h4>%s</h4>%s</div>'
+            '<div class="side now"><h4>%s</h4>%s</div></div></div>') % (md(setup), esc(a), md(a_text), esc(b), md(b_text))
+
+
+def tech(inner, label="Technical details", attrs=""):
+    """The collapsed technical part."""
+    return '<details class="tech"%s><summary>%s</summary>%s</details>' % (attrs, label, inner) if inner else ""
+
+
 # Findings
 
 def fix_context(run):
@@ -185,7 +205,8 @@ def judge(fid, parts, rows=None):
         score = {"blocking": 8, "should-fix": 5, "nit": 2}[b.group(1).lower()] if b else 5
         tags.append("score inferred")
     d = dict(id=fid, num=int(fid[1:]), title=re.sub(r"^\[[^\]]*\]\s*", "", title), f=f, parts=parts,
-             reviewer_score=score, score=score, fix=f.get("Fix", ""), tags=tags, verification="", dismissed=False,
+             reviewer_score=score, score=score, fix=f.get("Fix", ""), scenario=scenario(f, "Goes wrong", "Once fixed"),
+             tags=tags, verification="", evidence="", dismissed=False,
              origin=None, found_by=panel.get("Found by"), verified_by=panel.get("Verified by"),
              related=re.findall(r"[ATQ]\d+", panel.get("Related", "")))
 
@@ -208,10 +229,14 @@ def judge(fid, parts, rows=None):
         tags.append("unverified")
         return dict(d, status="Unverified")
 
-    reason = inline(v.get("Reason")) + md(v.get("Evidence"), diagrams=False)
+    reason = inline(v.get("Reason"))
+    d["evidence"] = md(v.get("Evidence"), diagrams=False)
     if v.get("Fix") and verdict not in DISMISSED:
         d["fix"] = v["Fix"]
         tags.append("fix revised by verification")
+    if v.get("Scenario") and verdict not in DISMISSED:
+        d["scenario"] = scenario(v, "Goes wrong", "Once fixed")
+        tags.append("scenario revised by verification")
     if verdict in ("Confirmed", "Regraded"):
         proven = proof.group(1).lower() == "proven"
         d["status"] = "%s (%s)" % (verdict, "Proven" if proven else "Not proven")
@@ -228,13 +253,13 @@ def judge(fid, parts, rows=None):
         result, run = p.get("Result", "").split(" ")[0], md(p.get("Run"), diagrams=False)
         if result in ("Confirmed", "Refuted"):
             d.update(status="Confirmed (Proven)" if result == "Confirmed" else "Refuted",
-                     dismissed=result == "Refuted",
-                     verification="<strong>%s by host probe</strong>: %s%s" % (result, inline(v.get("Reason")), run))
+                     dismissed=result == "Refuted", evidence=d["evidence"] + run,
+                     verification="<strong>%s by host probe</strong>: %s" % (result, reason))
         else:
             tags.append("unproven")
-            d.update(status="Unproven", verification="<strong>Unproven</strong>: %s%s<p>Probe:</p>%s<p>Expect: %s</p>%s" % (
-                inline(p.get("Reason") or "No host probe ran."), md(v.get("Evidence"), False),
-                md(v.get("Probe"), False), inline(v.get("Expect")), run))
+            d.update(status="Unproven", verification="<strong>Unproven</strong>: %s" % inline(p.get("Reason") or "No host probe ran."),
+                     evidence="%s<p>Probe:</p>%s<p>Expect: %s</p>%s" % (
+                         d["evidence"], md(v.get("Probe"), False), inline(v.get("Expect")), run))
     if ruled:
         _, disputed = fields(parts.get("verdict"))
         tags.append("ruled by the lead")
@@ -252,22 +277,25 @@ def card(d, entries=()):
     score = d["reviewer_score"] if d["dismissed"] else d["score"]
     f = d["f"]
     diagram = None if d["dismissed"] else graph(f.get("Structure", ""))
-    rows = [(k, md(f[k], block=False)) for k in ("Where", "What", "Why") if f.get(k)]
+    plain = [(k, md(f[k], block=False)) for k in ("What", "Why") if f.get(k)]
     inside = [e for e in entries if d["id"] in e["finding_ids"]]
-    rows += [("In", " · ".join('<a href="#change-%d">%d. %s</a>' % (e["num"], e["num"], inline(e["title"]))
+    rows = [("In", " · ".join('<a href="#change-%d">%d. %s</a>' % (e["num"], e["num"], inline(e["title"]))
                                 for e in inside))] if inside else []
-    rows += [("Fix", md(d["fix"], diagrams=False, block=False))] if d["fix"] else []
-    rows += [("Structure", md(f["Structure"], block=False))] if f.get("Structure") and not diagram else []
     rows += [("Panel", "found by %s · verified by %s" % (esc(d["found_by"]), esc(d["verified_by"] or "nobody")))] if d["found_by"] else []
     rows += [("Related", " · ".join('<a href="#finding-%s">%s</a>' % (i, i) for i in d["related"]))] if d["related"] else []
     rows += [("Verification", d["verification"])] if d["verification"] else []
+    code = [("Where", md(f["Where"], block=False))] if f.get("Where") else []
+    code += [("Fix", md(d["fix"], diagrams=False, block=False))] if d["fix"] else []
+    code += [("Structure", md(f["Structure"], block=False))] if f.get("Structure") and not diagram else []
+    code += [("Evidence", d["evidence"])] if d["evidence"] else []
+    dl = lambda pairs: "<dl>%s</dl>" % "".join("<dt>%s</dt><dd>%s</dd>" % row for row in pairs) if pairs else ""
     return ('<article class="finding %s" id="finding-%s"><h3><span class="id">%s</span> <span class="badge">%s</span> '
-            '<span class="score">%d/10</span> %s%s</h3><dl>%s</dl>%s</article>') % (
+            '<span class="score">%d/10</span> %s%s</h3>%s%s%s%s</article>') % (
         band(score).lower(), d["id"], d["id"], band(score), score, inline(d["title"]),
         "".join(' <span class="tag">%s</span>' % t for t in d["tags"]) + (
             ' <span class="tag origin">%s</span>' % esc(d["origin"][0].lower() + d["origin"][1:]) if d["origin"] else ""),
-        "".join("<dt>%s</dt><dd>%s</dd>" % row for row in rows),
-        '<pre class="mermaid">%s</pre>' % esc(diagram) if diagram else "")
+        dl(plain), scenario_html(d["scenario"]), dl(rows),
+        tech(dl(code) + ('<pre class="mermaid">%s</pre>' % esc(diagram) if diagram else "")))
 
 
 def load_findings(run, rows=None):
@@ -304,8 +332,17 @@ def same_file(a, b):
     return a == b or a.endswith("/" + b) or b.endswith("/" + a)
 
 
+WHERE = r"#### (Where in the code)\s*$"
+
+
+def where_split(body):
+    """A section's text before its '#### Where in the code' list, and the list."""
+    parts = split(body, WHERE)
+    return parts[0][1], "\n".join(text for _, text in parts[1:])
+
+
 def change_entry(num, title, body):
-    parts = split(body, r"#### (Before|Now)\s*$")
+    parts = split(body, r"#### (Before|Now|Where in the code)\s*$")
     _, f = fields(parts[0][1])
     sides = {m.group(1).lower(): text for m, text in parts[1:]}
     for side in ("before", "now"):
@@ -313,8 +350,11 @@ def change_entry(num, title, body):
             warnings.append("summary.md: change entry %d has no '#### %s' view" % (num, side.capitalize()))
     if not f.get("Files"):
         warnings.append("summary.md: change entry %d has no Files line, so no finding links to it" % num)
+    if not f.get("Scenario"):
+        warnings.append("summary.md: change entry %d has no Scenario" % num)
     return dict(num=num, title=title, files=paths(f.get("Files")), why=f.get("Why", ""),
-                before=sides.get("before", ""), now=sides.get("now", ""), finding_ids=[])
+                scenario=scenario(f, "Before", "Now"), before=sides.get("before", ""), now=sides.get("now", ""),
+                where=sides.get("where in the code", ""), finding_ids=[])
 
 
 def load_summary(run, has_stack=True):
@@ -322,8 +362,8 @@ def load_summary(run, has_stack=True):
     path = run / "summary.md"
     if not path.exists():
         warnings.append("summary.md is missing")
-        return '<p class="clean">The change summariser returned nothing.</p>', [], "", None, ""
-    overview, entries, others, level, notes = "", [], "", None, ""
+        return '<p class="clean">The change summariser returned nothing.</p>', [], "", None, ("", "")
+    overview, entries, others, level, notes = "", [], "", None, ("", "")
     for m, body in split(path.read_text(), r"### (.+?)\s*$"):
         name = m.group(1).strip() if m else ""
         entry = re.match(r"(?i)change:\s*(.+)", name)
@@ -332,7 +372,7 @@ def load_summary(run, has_stack=True):
         elif name.lower() == "reversibility":
             lv = re.match(r"(?:- \*\*)?Level:?\**:?\s*(.+)", body)
             level = LEVELS.get(lv.group(1).strip().lower().rstrip(".")) if lv else None
-            notes = body[lv.end():] if lv else body
+            notes = where_split(body[lv.end():] if lv else body)
         elif entry:
             entries.append(change_entry(len(entries) + 1, entry.group(1), body))
         elif name.lower() == "other changes":
@@ -384,6 +424,8 @@ TOOLBAR = ('<div class="toolbar js-only"><span class="label">Layout</span><span 
            '<button type="button" data-layout="split">Side by side</button><button type="button" data-layout="stack">Stacked</button></span>'
            '<span class="seg"><button type="button" data-expand="all">Expand all</button>'
            '<button type="button" data-expand="none">Collapse all</button></span>'
+           '<span class="seg"><button type="button" data-tech="open">Show technical details</button>'
+           '<button type="button" data-tech="close">Hide technical details</button></span>'
            '<span class="hint"><kbd>j</kbd> <kbd>k</kbd> next and previous change · click a diagram to enlarge it</span></div>')
 
 VIEWS = ('<span class="seg views js-only" role="group" aria-label="Show"><button type="button" data-show="both">Both</button>'
@@ -397,16 +439,18 @@ def changes_html(entries, others, by_id):
         out.append(
             '<article class="change" id="change-%d" data-show="both"><div class="change-head">'
             '<button type="button" class="fold js-only" aria-expanded="true" aria-label="Collapse or expand"></button>'
-            '<h3><span class="num">%d</span> %s</h3>%s%s</div><div class="change-body">%s'
-            '<div class="pair"><div class="side before"><h4>Before</h4>%s</div><div class="side now"><h4>Now</h4>%s</div></div>'
-            '<p class="meta">Files: %s</p>%s</div></article>' % (
+            '<h3><span class="num">%d</span> %s</h3>%s%s</div><div class="change-body">%s%s%s%s</div></article>' % (
                 e["num"], e["num"], inline(e["title"]), chips(e, by_id), VIEWS,
                 '<p class="why">%s</p>' % inline(e["why"]) if e["why"] else "",
-                md(e["before"]), md(e["now"]),
-                ", ".join("<code>%s</code>" % esc(f) for f in e["files"]) or "none given",
+                scenario_html(e["scenario"]),
+                tech('<div class="pair code"><div class="side before"><h4>Before</h4>%s</div>'
+                     '<div class="side now"><h4>Now</h4>%s</div></div>%s<p class="meta">Files: %s</p>' % (
+                         md(e["before"]), md(e["now"]),
+                         '<h4 class="where">Where in the code</h4>' + md(e["where"]) if e["where"] else "",
+                         ", ".join("<code>%s</code>" % esc(f) for f in e["files"]) or "none given")),
                 '<p class="meta">Findings: %s</p>' % found if found else ""))
     if others:
-        out.append('<h3 id="other-changes">Other changes</h3>' + others)
+        out.append(tech(others, "Other changes", ' id="other-changes"'))
     return (TOOLBAR if entries else "") + "".join(out) or '<p class="clean">No change entries.</p>'
 
 
@@ -459,7 +503,8 @@ def render(run, out_dir):
         "RE_REVIEW": " · re-review of one fix run" if meta.get("Re-review") == "yes" else "",
         "PANEL": " · panel of %s" % esc(meta["Panel"]) if meta.get("Panel") else "",
         "REVERSIBILITY_BADGE": " · " + rev if rev and has_stack else "",
-        "REVERSIBILITY": "<p>%s</p>%s" % (rev, md(notes)) if rev else '<p class="clean">No reversibility given.</p>',
+        "REVERSIBILITY": "<p>%s</p>%s%s" % (rev, md(notes[0]), tech(md(notes[1]), "Where in the code"))
+                         if rev else '<p class="clean">No reversibility given.</p>',
         "EARLIER": ('<section id="earlier"><h2>Earlier findings</h2><table class="earlier"><tr>%s</tr>%s</table></section>' % (
             "".join("<th>%s</th>" % esc(h) for h in heads),
             "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % inline(row.get(h, "")) for h in heads) for row in context))) if context else "",

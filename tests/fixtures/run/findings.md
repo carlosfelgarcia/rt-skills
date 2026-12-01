@@ -4,14 +4,20 @@
 - **Score:** 5 (Should-fix)
 - **What:** The view calls `FileStore` past `DraftStore`.
 - **Why:** A second path writes drafts, so the two paths drift.
+- **Scenario:** A developer changes how drafts are saved.
+- **Goes wrong:** The message window still saves the old way.
+- **Once fixed:** Every draft is saved one way.
 - **Fix:** Call `DraftStore.save` only.
 - **Structure:** `ComposerView -> FileStore`, `ComposerView -> DraftStore -> FileStore`
 
 === A1 verdict
 - **Verdict:** Confirmed
 - **Proof:** Proven
-- **Reason:** The view calls `FileStore.write` at line 40.
+- **Reason:** The message window saves drafts past the draft store.
 - **Evidence:** `Sources/Composer/ComposerView.swift:40`: `FileStore.write(draft)`
+- **Scenario:** A developer adds a format check to the draft store.
+- **Goes wrong:** Drafts from the message window skip the check.
+- **Once fixed:** Every draft gets the check.
 
 === A2 finding
 ### Name is vague
@@ -59,6 +65,9 @@
 - **Score:** 7 (Should-fix)
 - **What:** `try? write` drops the error.
 - **Why:** A failed save is silent.
+- **Scenario:** Kim's phone is full, and Kim closes the message window.
+- **Goes wrong:** The draft is not saved, and the app says nothing.
+- **Once fixed:** The app tells Kim that the draft was not saved.
 - **Fix:** Throw the error to the caller.
 
 === Q1 verdict
