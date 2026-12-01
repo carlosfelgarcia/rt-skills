@@ -1,5 +1,7 @@
 # Verify each finding with its own verifier
 
+Status: changed for panel runs by ADR 0015: a verifier runs on the panelist that did not find the finding, and the lead rules on a dispute of its own findings.
+
 Reviewers report findings that do not hold up: a bug on a path no caller reaches, a severity that is too high, a fix that would not compile. `rt-code-review` now checks every finding before the report is built. Each finding gets its own **verifier** agent, started in one batch, rather than one agent for all findings or a check by the main session. A verifier sees only the target block, its one finding and its brief, so it traces the claim again from the code instead of re-reading the reviewer's reasoning. A batch verifier, or the main session that has already read every finding, tends to agree with what it read first. We pay one agent per finding for that independence.
 
 ## Consequences

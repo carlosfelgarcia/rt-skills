@@ -14,6 +14,7 @@
 - Uncommitted: <yes | no>
 - Reversibility: <Revert-safe | Revert with cleanup | One-way | unknown>
 - Re-review: <only in a re-review: yes>
+- Panel: <only in a panel: Opus, <other panelist>>
 
 ## Findings
 
@@ -21,11 +22,18 @@
 - **Status:** <Confirmed (Proven | Not proven) | Regraded (Proven | Not proven) | Not worth fixing | Refuted | Unproven | Unverified>
 - **Score:** <score after verification> (<band>)
 - **Origin:** <only in a re-review: Added by a fix | Failed fix of <Run> <Finding> | Before the fix run | Not settled>
+- **Found by:** <only in a panel: Opus | <other panelist> | both>
+- **Verified by:** <only in a panel: the panelist of the verifier>
+- **Related:** <only in a panel, for a partial overlap: the other finding IDs>
 - **Outcome:** <added by a fix run: Fixed | Dismissed | Held | Skipped, then the commit or reason>
 
 <the reviewer's block>
 
 <the verifier's block>
+
+**Ruling:** <only when the lead of a panel ruled on a dispute>
+
+<the lead's block>
 
 **Probe result:** <only for Unproven, in the step 3 shape>
 
@@ -35,6 +43,8 @@
 ````
 
 With no findings, `## Findings` holds `No findings.`
+
+A finding's `Status` is its verdict, or its **ruling** when it has one: the lead's verdict on a dispute is final (ADR 0015).
 
 ## Fix context
 

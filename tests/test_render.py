@@ -52,6 +52,8 @@ class RenderFixture(unittest.TestCase):
         self.assertNotIn("**Origin:**", text)
         self.assertNotIn("Re-review", text)
         self.assertNotIn("Lesson", text)
+        self.assertNotIn("Found by", text)
+        self.assertNotIn("Panel", text + self.html)
 
     def test_change_entries(self):
         self.assertIn('<ol class="change-index"><li><a href="#change-1"><span class="num">1</span>'
@@ -193,6 +195,81 @@ class RenderReReview(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             render.main(["render.py", str(self.run_dir), str(self.tmp / "out")])
         self.assertIn("finding: Q1 Confirmed (Proven) 6/10 · Added by a fix\n", out.getvalue())
+
+
+def block(kind, verdict, proof="Proven", score=None):
+    return ("=== Q1 %s\n- **Verdict:** %s\n%s- **Proof:** %s\n- **Reason:** %s reason.\n"
+            "- **Evidence:** `Sources/A.swift:1`: `x`\n\n") % (
+        kind, verdict, "- **Score:** %d\n" % score if score else "", proof, kind)
+
+
+class RenderPanel(unittest.TestCase):
+    """A panel: meta.md says so, each finding has a panel block, and a ruling replaces its verdict."""
+
+    def panel(self, findings):
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.run_dir = self.tmp / "panel-run"
+        self.run_dir.mkdir()
+        (self.run_dir / "meta.md").write_text(
+            "- Target: feature/x (Ref)\n- Repo: demo-app\n- Branch: feature/x\n- Mode: Ref\n"
+            "- Stack: swift-app (argument)\n- Base: 3333333\n- Head: 4444444\n- Uncommitted: no\n"
+            "- Panel: Opus, grok-4.7\n")
+        (self.run_dir / "summary.md").write_text("### Overview\nA change.\n\n### Reversibility\nLevel: Revert-safe\n")
+        (self.run_dir / "findings.md").write_text(findings)
+        del render.warnings[:]
+        report, findings_md, out = render.render(self.run_dir, self.tmp / "out")
+        return report.read_text(), findings_md.read_text(), {d["id"]: d for d in out}
+
+    FINDING = ("=== Q1 finding\n### Claim\n- **Where:** `Sources/A.swift:1`\n- **Score:** 8 (Blocking)\n"
+               "- **What:** x.\n- **Why:** y.\n\n")
+    PANEL = "=== Q1 panel\n- **Found by:** both\n- **Verified by:** grok-4.7\n- **Related:** T1\n\n"
+
+    def test_a_ruling_replaces_the_disputed_verdict(self):
+        html, text, by_id = self.panel(self.FINDING + block("verdict", "Refuted") + self.PANEL
+                                       + block("ruling", "Confirmed"))
+        self.assertEqual(by_id["Q1"]["status"], "Confirmed (Proven)")
+        self.assertFalse(by_id["Q1"]["dismissed"])
+        self.assertIn("<strong>Disputed by grok-4.7</strong>: Refuted. verdict reason.", html)
+        self.assertIn("<strong>Ruling by the lead</strong>: <strong>Confirmed (Proven)</strong>: ruling reason.", html)
+        self.assertIn('<span class="tag">ruled by the lead</span>', html)
+        self.assertIn("- **Verdict:** Refuted\n", text)
+        self.assertIn("**Ruling:**\n\n- **Verdict:** Confirmed\n", text)
+
+    def test_a_ruling_can_dismiss_or_regrade(self):
+        _, _, by_id = self.panel(self.FINDING + block("verdict", "Regraded", score=5) + self.PANEL
+                                 + block("ruling", "Not worth fixing"))
+        self.assertTrue(by_id["Q1"]["dismissed"])
+        html, _, by_id = self.panel(self.FINDING + block("verdict", "Refuted") + self.PANEL
+                                    + block("ruling", "Regraded", proof="Not proven", score=6))
+        self.assertEqual((by_id["Q1"]["status"], by_id["Q1"]["score"]), ("Regraded (Not proven)", 6))
+
+    def test_the_disputed_regrade_shows_its_score(self):
+        html, _, _ = self.panel(self.FINDING + block("verdict", "Regraded", score=5) + self.PANEL
+                                + block("ruling", "Confirmed"))
+        self.assertIn("<strong>Disputed by grok-4.7</strong>: Regraded to 5/10.", html)
+
+    def test_a_ruling_in_the_wrong_shape_is_unverified(self):
+        _, _, by_id = self.panel(self.FINDING + block("verdict", "Refuted") + self.PANEL + "=== Q1 ruling\nno verdict\n")
+        self.assertEqual(by_id["Q1"]["status"], "Unverified")
+        self.assertIn("Q1: the ruling block is not in the brief's shape, so it is Unverified", render.warnings)
+
+    def test_each_finding_shows_who_found_and_verified_it(self):
+        html, text, _ = self.panel(self.FINDING + block("verdict", "Confirmed") + self.PANEL)
+        self.assertIn("· panel of Opus, grok-4.7 ·", html)
+        self.assertIn("<dt>Panel</dt><dd>found by both · verified by grok-4.7</dd>", html)
+        self.assertIn('<dt>Related</dt><dd><a href="#finding-T1">T1</a></dd>', html)
+        self.assertIn("- Panel: Opus, grok-4.7\n", text)
+        self.assertIn("- **Score:** 8 (Blocking)\n- **Found by:** both\n- **Verified by:** grok-4.7\n"
+                      "- **Related:** T1\n", text)
+        self.assertNotIn("**Ruling:**", text)
+
+    def test_the_status_lines_name_who_found_each_finding(self):
+        self.panel(self.FINDING + block("verdict", "Confirmed") + self.PANEL)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            render.main(["render.py", str(self.run_dir), str(self.tmp / "out")])
+        self.assertIn("finding: Q1 Confirmed (Proven) 8/10 · found by both\n", out.getvalue())
 
 
 SUMMARY = ("### Overview\nThe composer saves drafts.\n\n### Change: Save the draft on close\n"
