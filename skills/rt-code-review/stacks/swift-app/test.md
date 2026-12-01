@@ -2,7 +2,7 @@
 
 The Swift Testing forms of the rules in `rules/test.md`, with their XCTest equivalents.
 
-- **Untested new behavior**: also cancellation and deallocation of a long-lived task.
+- **Untested new behavior**: also cancellation and deallocation of a long-lived task. In the coverage report, these lines are not new behavior to test: SwiftUI `body` and view-modifier code, code moved unchanged from another file, and forwarders with no logic.
 - **Empty values** for the gutted check: `nil`, `[]`, `""`, `0`, a default-initialized struct.
 
 ## The five shapes

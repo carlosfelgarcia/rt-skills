@@ -28,6 +28,8 @@ One `Agent` call each, in waves as step 3 defines, no model override, or `model:
 
 **QA shards.** In a first review, count the added lines in **production files**: every changed file except tests and generated files. When the count is above the shard size, 600 added lines (a starting point to tune), split the production files into **QA shards**, and start one QA reviewer per shard. Take the files in path order, one type's files at a time, and start a new shard when the next type would take the current one above the shard size. All the files that declare or extend one type go in the same shard: find them with the target block's search command, such as `(class|struct|actor|enum|protocol) <Type>\b` and `extension <Type>\b`. A type above the shard size gets a shard to itself. Each shard's prompt adds, before the return line: "Your files: <list>. Report findings and await tables only for these files. Each `Where` is a line in them: for an issue in another file, such as a broken caller, it is the changed line in your files that causes it. An issue caused only by changes in other files belongs to the shard that holds them: leave it out."
 
+**Coverage.** In a first review whose stack's `setup.md` has a `Coverage` section, start the other agents first, follow that section while they work, and then start the Test reviewer, with the `Coverage:` line that the section adds to the target block.
+
 In a re-review, `rt-fix-findings` passes a **fix context**. Add its header and the rows of its highest `Run` to each reviewer's prompt before the return line.
 
 **Await tables.** In a first review, cut the `## Await tables` section off each QA reviewer's return and keep it for step 4; the rest is its findings. Compare the functions that the sections of all QA reviewers name with the `async` functions that have a body and are declared on the diff's added lines in production files (in Branch work, every line of an untracked file is added). Protocol requirements have no body. This check is a floor: a reviewer also tables functions whose body changed. For the ones not named, start one **follow-up** QA reviewer, once, with "Return await tables for these functions: <list>, and the findings in them." before the return line. A function still not named when it has returned or failed is **missing**.
@@ -58,7 +60,7 @@ A finding's **status** is its verdict, with its proof for Confirmed and Regraded
 
 In `/tmp/rt-code-review/runs/<repo>-<branch or prN>-<YYYYmmdd-HHMMSS>/` (`/` in the branch becomes `-`), write each file with one `Write`, agent text verbatim:
 
-- `meta.md`: `- Key: value` lines for `Target` (one line), `Repo` (folder name), `Branch` (PR mode: headRefName), `Mode`, `Stack` (as in the target block), `Stack settings` (one line), `Base`, `Head` (PR mode: HEAD_SHA), `Uncommitted` (`yes` when Branch work reviewed uncommitted or untracked files), and `Re-review: yes` in a re-review.
+- `meta.md`: `- Key: value` lines for `Target` (one line), `Repo` (folder name), `Branch` (PR mode: headRefName), `Mode`, `Stack` (as in the target block), `Stack settings` (one line), `Base`, `Head` (PR mode: HEAD_SHA), `Uncommitted` (`yes` when Branch work reviewed uncommitted or untracked files), `Coverage` (when the target block has it), and `Re-review: yes` in a re-review.
 - `summary.md`.
 - `findings.md`, when there are findings: per ID in order, `=== <ID> finding` and its block, `=== <ID> verdict` and its block (when the verifier returned one), `=== <ID> probe` and its result (Unproven only).
 - `fix-context.md`, in a re-review: every row `rt-fix-findings` passes.
@@ -82,6 +84,7 @@ Outside T3 (no `mcp__t3-code__` tools listed), open the report with `open` (Darw
 | QA | n | n | n | n |
 
 Await tables missing: <only when any: the missing functions, as `file:function`>
+Coverage: <only when the target block has it: its value>
 
 Blocking:
 - <ID> (<score>/10) [<reviewer>] `file:line`: <What sentence>
