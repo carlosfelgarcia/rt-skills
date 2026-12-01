@@ -31,7 +31,7 @@ The Architecture and Test reviewers and the QA reviewers (one per QA shard, as s
 
 Check each panelist's await tables on their own, as step 2 of `SKILL.md` says. A follow-up QA reviewer runs on the panelist that missed the functions, and its findings are that panelist's.
 
-**Done when** every agent has returned, and, for each panelist, every `async` function declared on the diff's added lines has an await table or is missing.
+**Done when** every agent has returned, and, for each panelist, every `async` function that step 2 of `SKILL.md` checks has an await table or is missing.
 
 ## 3. Merge
 
