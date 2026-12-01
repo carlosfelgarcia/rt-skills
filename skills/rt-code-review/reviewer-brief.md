@@ -22,9 +22,9 @@ You are a reader. Use `git diff`, `git show`, `git log`, `git grep`, `Read`, `Gr
 Your prompt can hold a **fix context**: the findings of one fix run and their outcome. Then this is a **re-review** (ADR 0010): BASE is the commit before that fix run, so the diff holds only its fixes. Report only these two kinds of finding, each with an `Origin` line that the verifier settles:
 
 - **Failed fix of <Run> <Finding>**: the commit of a Fixed row does not solve its finding. Check each Fixed row whose `Finding` starts with your lane's letter (A, T or Q), and each `B` row whose issue is in your lane: read its `Where`, `What` and commit.
-- **Added by a fix**: a fix causes an issue that scores 8 or more: a bug, data loss, a security hole, a broken caller, or a test that cannot fail for the defect it exists to catch. Read the callers of each function the fixes change, because the issue can be outside the diff.
+- **Added by a fix**: a fix causes an issue that scores at or above your lane's **gate**: 7 for the QA reviewer, 8 for the others (ADR 0016). Such an issue is a bug, data loss, a security hole, a broken caller, or a test that cannot fail for the defect it exists to catch. Read the callers of each function the fixes change, because the issue can be outside the diff.
 
-Report nothing else: no issue that is in the code at BASE, no row that is Dismissed, Held or Skipped, and no issue in the fixes' code that scores below 8. Use your rule files to decide if an issue is in your lane and how much harm it causes.
+Report nothing else: no issue that is in the code at BASE, no row that is Dismissed, Held or Skipped, and no issue in the fixes' code that scores below your lane's gate. Use your rule files to decide if an issue is in your lane and how much harm it causes.
 
 **Done when** each Fixed row of your lane has been checked against its commit, and the callers of each function the fixes change have been read. This replaces the done-when above.
 

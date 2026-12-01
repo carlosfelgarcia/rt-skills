@@ -7,7 +7,7 @@ argument-hint: "[stack] [min=<1-10>] [report path | pasted bot findings]"
 
 # RT fix findings
 
-A **fix run** fixes the findings that exist and score at or above the **threshold**, re-reviews once, and ends with a summary and one next step. The re-review judges only this run's commits (ADR 0010): it reports a fix that does not solve its finding, and a Blocking issue that a fix added, each with its **origin**. It does not look for issues that were there before the fixes. Each finding ends **Fixed**, **Dismissed**, **Held** or **Skipped**. Fixes stay in local commits; the user pushes.
+A **fix run** fixes the findings that exist and score at or above the **threshold**, re-reviews once, and ends with a summary and one next step. The re-review judges only this run's commits (ADR 0010): it reports a fix that does not solve its finding, and an issue that a fix added and that scores at or above the **gate** of its lane: 7 in the QA lane (a `Q` ID), 8 in the others (ADR 0016). Each one has its **origin**. It does not look for issues that were there before the fixes. Each finding ends **Fixed**, **Dismissed**, **Held** or **Skipped**. Fixes stay in local commits; the user pushes.
 
 The **review folder** is `<this skill's base directory>/../rt-code-review/`; in its files, "this skill's base directory" and relative links mean that folder. Read its `findings-file.md` first.
 
@@ -65,7 +65,7 @@ The first matching row gives the outcome; the score is the one after step 5.
 | Not worth fixing, Refuted | **Dismissed** |
 | Origin Before the fix run | **Dismissed**: `Before the fix run` |
 | Any other, scored below the threshold | **Skipped**: `Score <n> below threshold <t>` |
-| Origin Added by a fix, scored below 8 | **Skipped**: `Score <n> below 8 for a finding a fix added` |
+| Origin Added by a fix, scored below its lane's gate | **Skipped**: `Score <n> below gate <g> for a finding a fix added` |
 | Origin Not settled | **Held**: `Origin not settled` |
 | Origin `Failed fix of` row R, where R's own `Origin` is a Failed fix | **Held**: `Fix failed twice` |
 | Confirmed (Proven), Regraded (Proven) | **To fix** |
@@ -125,7 +125,7 @@ Checks:
 
 Re-review: <"skipped:" and why, or the rt-code-review counts table>
 Added by a fix:
-- re-review <ID> [<score>/10, <reviewer>] `file:line`: <What>, for each finding with this origin scored at or above both the threshold and 8
+- re-review <ID> [<score>/10, <reviewer>] `file:line`: <What>, for each finding with this origin scored at or above both the threshold and its lane's gate
 Failed fix:
 - re-review <ID> [<score>/10, <reviewer>] `file:line`: <What> (of <Run> <Finding>; <"retry" | "held: failed twice">)
 Origin not settled (held):
@@ -150,7 +150,7 @@ Next step: <one recommendation>
 **Done when** every finding is in the table, every check is under `Ran` or `Not run`, and the reply ends with exactly one next step, the first that applies:
 
 1. A failure of the fixes remains: repair it.
-2. The re-review has an Added by a fix finding scored at or above both the threshold and 8, or a first Failed fix at or above the threshold, and this run's `Run` is below 3: run `/rt-fix-findings <re-review report>`, with the same `min=`.
+2. The re-review has an Added by a fix finding scored at or above both the threshold and its lane's gate, or a first Failed fix at or above the threshold, and this run's `Run` is below 3: run `/rt-fix-findings <re-review report>`, with the same `min=`.
 3. Such a finding remains and this run's `Run` is 3 or more: say the branch has had three fix runs, name the findings, and ask the user. A run they start by hand still works.
 4. No commits and no findings file: run `/rt-code-review`.
 5. Held or open findings, or manual checks: name them and ask the user.
