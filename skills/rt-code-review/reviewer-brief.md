@@ -47,4 +47,4 @@ Write in ASD-STE100 Simplified Technical English, with the reviewed repo's gloss
 
 A code fix goes in a `diff` fenced block under `Fix`. With no findings, write exactly `No findings.` in place of the blocks.
 
-The QA reviewer of a first review then returns `## Await tables`: a `**<file>:<function>**` line for each function its done-when names, and under it the function's await table as the stack's `qa.md` defines it, or one line, such as `No stored state.`, when it needs none.
+The QA reviewer of a first review then returns `## Await tables`: a `**<file>:<function>**` line for each function its done-when names, and under it the function's await table as the stack's `qa.md` defines it, or one line, such as `No stored state.`, when it needs none. A `Task { }` body is part of the function that starts it. With no such function in your scope, the section holds `None.`

@@ -40,7 +40,7 @@ Also: no network, strings with emoji or combined characters, other locales (deci
 
 Read the stack settings in the target block first: default isolation and upcoming features change which rules apply.
 
-**Await table.** For each changed async function that writes stored state (a stored property, a SwiftData model, a file or `UserDefaults`), fill one row per `await`:
+**Await table.** For each changed async function that writes stored state (a stored property, a SwiftData model, a file or `UserDefaults`), fill one row per `await`, under this header as written:
 
 | `await` | Entry points of the type that can run while the function is suspended, and what each reads | Each failure branch: where it leaves each field, and the later call that recovers it |
 |---|---|---|
