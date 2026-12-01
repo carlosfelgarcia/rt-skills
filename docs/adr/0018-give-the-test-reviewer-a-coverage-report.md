@@ -23,5 +23,5 @@ So in a first review of a swift-app target, the main session runs one test pass 
 - A panel makes one report, and both panelists' Test reviewers get it. A re-review never makes one: a finding of new behavior with no test scores 6, below the re-review gate (ADR 0010).
 - Line coverage cannot see a failure path with no line of its own, and a line that ran is not proof that a test asserts its behavior. The Test reviewer still reads for both.
 - Most of the report is noise for the Test reviewer to filter: in the measured change, 52 of 69 ranges were SwiftUI view code that unit tests never drive (27), code moved unchanged between files (12), and forwarders, stubs or strings (13). `stacks/swift-app/test.md` names these.
-- DerivedData stays at `/tmp/rt-code-review/derived-data/<repo>`, so later runs of the same repo are faster.
+- DerivedData stays at `/tmp/rt-code-review/derived-data/<repo>`, and the exported source at `/tmp/rt-code-review/coverage/<repo>/src`, updated in place so an unchanged file keeps its time. Later runs of the same repo build warm. Two reviews of one repo at the same time would share these folders, so run them one after the other.
 - The pipeline stack has no `Coverage` section, so it runs no coverage pass.
