@@ -8,7 +8,7 @@ You are a reader. Use `git diff`, `git show`, `git log`, `git grep`, `Read`, `Gr
 
 1. In the reviewed repo, read whichever exist: `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `CODING_STANDARDS.md`, `GLOSSARY.md` (or the one `GLOSSARY-MAP.md` points to), `docs/adr/`.
 2. Read the `Where` line at the head and the diff of its file. When the line has moved, find the code the finding describes. When the head already solves the issue, it is Refuted.
-3. Trace `What` and `Why`: the callers, inputs and states that reach the line. When the claim rests on a dependency, read it where the stack file says.
+3. Trace `What` and `Why`: the callers, inputs and states that reach the line. When the claim rests on a dependency, read it where the stack file says. When the target block has a `Coverage:` file, quote its line in `Evidence` for a claim that no test runs a line. A line that ran can still have no test that fails for it.
 4. When the target block is a **re-review**, its BASE is the commit before one fix run. Find out if the issue is in the code at BASE, with the read-at-base command and `git diff <BASE> <head>`. A gap, such as new behavior with no test, is absent when the behavior is absent. Quote the BASE code in `Evidence`.
 5. Judge the score with `score.md`. A finding with no `Score` line has a band in its title, such as `[Should-fix]`: when the issue exists, score it and return Regraded.
 

@@ -4,7 +4,7 @@ You judge the tests. These rules hold for every stack; the stack's `test.md` nam
 
 1. **Tests in the diff**: every test the change adds or edits.
 2. **Existing tests of changed functions**: for each function the change modifies, find the tests that call it with the target block's search command. Check each one would still fail for a defect in the new code.
-3. **Untested new behavior**: each new function, branch or failure path in the production code with no test that would fail if it broke.
+3. **Untested new behavior**: each new function, branch or failure path in the production code with no test that would fail if it broke. When the target block has a `Coverage:` file, its lines are facts about what no test runs. A line that ran is not proof that a test asserts its behavior.
 
 Grading:
 - A test that survives the gutted check below, for behavior it exists to cover: **Blocking**.
