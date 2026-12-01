@@ -19,22 +19,24 @@ In a panel, follow [`panel.md`](panel.md) now, in place of steps 2 and 3.
 
 ## 2. Start the agents
 
-One message, one `Agent` call each, no model override, or `model: "opus"` when `rt-fix-findings` asks for it. Every prompt is: the target block, a role line, then "Return <what> in the shape the file defines, and nothing else."
+One `Agent` call each, in waves as step 3 defines, no model override, or `model: "opus"` when `rt-fix-findings` asks for it. Every prompt is: the target block, a role line, then "Return <what> in the shape the file defines, and nothing else."
 
 | Agent (`subagent_type`) | Role line: "You are the <role>. Read …, then follow them." | Returns |
 |---|---|---|
 | Architecture, Test and QA reviewer (`rt-skills:rt-reviewer`) | `<skill>/reviewer-brief.md`, `<skill>/score.md`, `<skill>/stacks/<stack>/stack.md`, and the lane's rule files `<skill>/rules/<lane>.md` and `<skill>/stacks/<stack>/<lane>.md`, `<lane>` being `architecture`, `test` or `qa` | findings, and in a first review the QA reviewer's await tables |
 | Change summariser (`rt-skills:rt-change-summariser`) | `<skill>/change-summariser.md` and `<skill>/stacks/<stack>/reversibility.md` | the change summary |
 
+**QA shards.** In a first review, count the added lines in production files (tests and generated files left out). When the count is above the shard size, 600 added lines (a starting point to tune), split the production files into **QA shards** of about the shard size, and start one QA reviewer per shard. All the files that declare or extend one type go in the same shard: find them with the target block's search command, such as `(class|struct|actor|enum|protocol) <Type>\b` and `extension <Type>\b`. A type above the shard size gets a shard to itself. Each shard's prompt adds, before the return line: "Your files: <list>. Report findings and await tables only for these files. Each `Where` is a line in them: for an issue in another file, such as a broken caller, it is the changed line in your files that causes it."
+
 In a re-review, `rt-fix-findings` passes a **fix context**. Add its header and the rows of its highest `Run` to each reviewer's prompt before the return line.
 
-**Await tables.** In a first review, cut the `## Await tables` section off each QA reviewer's return and keep it for step 4; the rest is its findings. Compare the functions the sections name with the `async` function declarations on the diff's added lines (in Branch work, every line of an untracked file is added). For the ones not named, start one **follow-up** QA reviewer, once, with "Return await tables for these functions: <list>, and the findings in them." before the return line. A function still not named when it has returned or failed is **missing**.
+**Await tables.** In a first review, cut the `## Await tables` section off each QA reviewer's return and keep it for step 4; the rest is its findings. Compare the functions that the sections of all QA reviewers name with the `async` function declarations on the diff's added lines (in Branch work, every line of an untracked file is added). For the ones not named, start one **follow-up** QA reviewer, once, with "Return await tables for these functions: <list>, and the findings in them." before the return line. A function still not named when it has returned or failed is **missing**.
 
-**Done when** every agent has returned, and, in a first review, every `async` function declared on the diff's added lines has an await table or is missing.
+**Done when** every agent has returned, and, in a first review, every production file is in exactly one shard (when sharded) and every `async` function declared on the diff's added lines has an await table or is missing.
 
 ## 3. Verify findings
 
-Give each finding its **finding ID**: `A`, `T` or `Q` for the lane, then 1, 2, … in the reviewer's order, with the follow-up QA reviewer's findings last in the QA lane. Skip to step 4 when there are none.
+Give each finding its **finding ID**: `A`, `T` or `Q` for the lane, then 1, 2, … in the reviewer's order. The QA lane numbers on across its reviewers: the shards in the order of the shard list, then the follow-up. Skip to step 4 when there are none.
 
 Start one `rt-skills:rt-verifier` per finding, with the model override of step 2, in **waves**: a wave is one message that starts at most 20 agents, and the next wave starts when every agent of the one before has returned. Prompt: the target block; "You are the verifier. Read `<skill>/verifier-brief.md`, `<skill>/score.md` and `<skill>/stacks/<stack>/stack.md`, then follow them."; the finding's block exactly as returned, less its `Origin` line; "Return your verdict in the shape the brief defines, and nothing else." Never add a fix context.
 

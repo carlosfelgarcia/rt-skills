@@ -15,7 +15,7 @@ You are a reader. Use `git diff`, `git show`, `git log`, `git grep`, `Read`, `Gr
 1. In the reviewed repo, read whichever exist: `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `CODING_STANDARDS.md`, `GLOSSARY.md` (or the one `GLOSSARY-MAP.md` points to), `docs/adr/`. **The repo wins**: what a repo document endorses is not a finding. Leave to the tooling what the stack file says it reports.
 2. Read the full diff. For each changed function, read enough of its file to know how it is called. When a suspicion rests on a dependency, read it where the stack file says.
 
-**Done when** every changed file has been checked against every rule in both rule files. For the QA reviewer of a first review: every rule group has been worked through for every changed function in your scope, and `## Await tables` names every async function in your scope that the change adds or changes. Your scope is the functions your prompt lists, else the whole change.
+**Done when** every changed file has been checked against every rule in both rule files. For the QA reviewer of a first review: every rule group has been worked through for every changed function in your scope, and `## Await tables` names every async function in your scope that the change adds or changes. Your scope is the files or functions your prompt lists, else the whole change.
 
 ## Re-review
 

@@ -27,7 +27,7 @@ The panelists' names are `Opus` and the other panelist's model, such as `grok-4.
 
 ## 2. Review
 
-One wave: the Architecture, Test and QA reviewers as lead agents, the same three as delegated agents, and the change summariser as a lead agent. When a delegated reviewer other than a follow-up fails, stop and say: "The <model> <lane> reviewer failed, so the panel stopped." Half a panel looks like a whole one in the report.
+The Architecture and Test reviewers and the QA reviewers (one per QA shard, as step 2 of `SKILL.md` says) as lead agents, the same reviewers as delegated agents, and the change summariser as a lead agent. When a delegated reviewer other than a follow-up fails, stop and say: "The <model> <lane> reviewer failed, so the panel stopped." Half a panel looks like a whole one in the report.
 
 Check each panelist's await tables on their own, as step 2 of `SKILL.md` says. A follow-up QA reviewer runs on the panelist that missed the functions, and its findings are that panelist's.
 

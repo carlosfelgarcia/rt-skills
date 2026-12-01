@@ -17,7 +17,7 @@ The code reviewer that judges whether the production code in a change works.
 _Avoid_: Q&A reviewer, quality reviewer
 
 **QA shard**:
-The part of a large change's production files that one QA reviewer judges, with the files of one type kept together. A change below the size limit has one QA reviewer and no shards.
+The part of a large change's production files that one QA reviewer judges, with the files of one type kept together. A re-review, or a change at or below the shard size, has one QA reviewer and no shards.
 _Avoid_: batch, group, slice
 
 **Await table**:
