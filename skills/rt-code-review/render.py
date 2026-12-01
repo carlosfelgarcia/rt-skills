@@ -3,6 +3,8 @@
 
 A run folder whose meta.md has `- Walkthrough: yes` is an rt-walkthrough: the page has the change
 summary only, and no findings file is written. `- Stack: none` leaves out the reversibility section.
+A run folder whose meta.md has `- Panel:` is a panel (panel.md): a finding's ruling, when it has one,
+replaces its verdict.
 
 Usage: render.py <run folder> [out dir, default /tmp/rt-code-review]
 """
@@ -174,8 +176,9 @@ def origin_of(proposed, at_base, rows):
 
 
 def judge(fid, parts, rows=None):
-    """Apply the verdict table of SKILL.md step 3 to one finding."""
+    """Apply the verdict table of SKILL.md step 3 to one finding, with its ruling as its verdict when it has one."""
     title, f = fields(parts.get("finding", ""))
+    _, panel = fields(parts.get("panel"))
     tags, score = [], score_of(f.get("Score"))
     if score is None:
         b = re.match(r"\[(Blocking|Should-fix|Nit)\]", title, re.I)
@@ -183,9 +186,11 @@ def judge(fid, parts, rows=None):
         tags.append("score inferred")
     d = dict(id=fid, num=int(fid[1:]), title=re.sub(r"^\[[^\]]*\]\s*", "", title), f=f, parts=parts,
              reviewer_score=score, score=score, fix=f.get("Fix", ""), tags=tags, verification="", dismissed=False,
-             origin=None)
+             origin=None, found_by=panel.get("Found by"), verified_by=panel.get("Verified by"),
+             related=re.findall(r"[ATQ]\d+", panel.get("Related", "")))
 
-    _, v = fields(parts.get("verdict"))
+    ruled = bool(parts.get("ruling"))
+    _, v = fields(parts.get("ruling" if ruled else "verdict"))
     verdict = next((x for x in VERDICTS if v.get("Verdict", "").startswith(x)), None)
     proof = re.match(r"(?i)(not proven|proven)", v.get("Proof", ""))
     new_score = score_of(v.get("Score"))
@@ -198,8 +203,8 @@ def judge(fid, parts, rows=None):
         if not broken and not v.get("At base"):
             warnings.append("%s: the verdict has no At base line, so its origin is not settled" % fid)
     if broken:
-        if parts.get("verdict"):
-            warnings.append("%s: the verdict block is not in the brief's shape, so it is Unverified" % fid)
+        if ruled or parts.get("verdict"):
+            warnings.append("%s: the %s block is not in the brief's shape, so it is Unverified" % (fid, "ruling" if ruled else "verdict"))
         tags.append("unverified")
         return dict(d, status="Unverified")
 
@@ -230,6 +235,13 @@ def judge(fid, parts, rows=None):
             d.update(status="Unproven", verification="<strong>Unproven</strong>: %s%s<p>Probe:</p>%s<p>Expect: %s</p>%s" % (
                 inline(p.get("Reason") or "No host probe ran."), md(v.get("Evidence"), False),
                 md(v.get("Probe"), False), inline(v.get("Expect")), run))
+    if ruled:
+        _, disputed = fields(parts.get("verdict"))
+        tags.append("ruled by the lead")
+        d["verification"] = "<p><strong>Disputed by %s</strong>: %s. %s</p><p><strong>Ruling by the lead</strong>: %s</p>" % (
+            esc(d["verified_by"] or "the other panelist"), esc(disputed.get("Verdict", "no verdict")) + (
+                " to %s/10" % score_of(disputed.get("Score")) if score_of(disputed.get("Score")) else ""),
+            inline(disputed.get("Reason")), d["verification"] or "<strong>%s</strong>: %s" % (esc(d["status"]), reason))
     if d["origin"] == BEFORE and not d["dismissed"]:
         d.update(dismissed=True, verification="<strong>%s</strong>: the issue is in the code before the fix run, "
                  "so this re-review does not judge it. %s" % (BEFORE, d["verification"] or reason))
@@ -246,6 +258,8 @@ def card(d, entries=()):
                                 for e in inside))] if inside else []
     rows += [("Fix", md(d["fix"], diagrams=False, block=False))] if d["fix"] else []
     rows += [("Structure", md(f["Structure"], block=False))] if f.get("Structure") and not diagram else []
+    rows += [("Panel", "found by %s · verified by %s" % (esc(d["found_by"]), esc(d["verified_by"] or "nobody")))] if d["found_by"] else []
+    rows += [("Related", " · ".join('<a href="#finding-%s">%s</a>' % (i, i) for i in d["related"]))] if d["related"] else []
     rows += [("Verification", d["verification"])] if d["verification"] else []
     return ('<article class="finding %s" id="finding-%s"><h3><span class="id">%s</span> <span class="badge">%s</span> '
             '<span class="score">%d/10</span> %s%s</h3><dl>%s</dl>%s</article>') % (
@@ -259,7 +273,7 @@ def card(d, entries=()):
 def load_findings(run, rows=None):
     parts = {}
     for m, body in split((run / "findings.md").read_text() if (run / "findings.md").exists() else "",
-                         r"=== ([ATQ]\d+) (finding|verdict|probe)\s*$"):
+                         r"=== ([ATQ]\d+) (finding|verdict|probe|panel|ruling)\s*$"):
         if m:
             parts.setdefault(m.group(1), {})[m.group(2)] = body
     for fid, p in parts.items():
@@ -403,11 +417,15 @@ def findings_file(meta, findings, report, level, run):
         ("Stack", re.sub(r"\s*\(.*\)$", "", meta["Stack"])), ("Base", meta["Base"]), ("Head", meta["Head"]),
         ("Uncommitted", meta["Uncommitted"]), ("Reversibility", level or "unknown"))]
     out += ["- Re-review: yes"] if meta.get("Re-review") == "yes" else []
+    out += ["- Panel: " + meta["Panel"]] if meta.get("Panel") else []
     out += ["", "## Findings", ""] + ([] if findings else ["No findings.", ""])
     for d in sorted(findings, key=lambda d: ("ATQ".index(d["id"][0]), d["num"])):
         p = d["parts"]
         out += ["### " + d["id"], "- **Status:** " + d["status"], "- **Score:** %d (%s)" % (d["score"], band(d["score"]))] + (
-                ["- **Origin:** " + d["origin"]] if d["origin"] else []) + ["", p["finding"], ""] + ([p["verdict"], ""] if p.get("verdict") else []) + (
+                ["- **Origin:** " + d["origin"]] if d["origin"] else []) + (
+                ["- **Found by:** " + d["found_by"], "- **Verified by:** " + (d["verified_by"] or "nobody")] if d["found_by"] else []) + (
+                ["- **Related:** " + ", ".join(d["related"])] if d["related"] else []) + ["", p["finding"], ""] + (
+                [p["verdict"], ""] if p.get("verdict") else []) + (["**Ruling:**", "", p["ruling"], ""] if p.get("ruling") else []) + (
                 ["**Probe result:**", "", p["probe"], ""] if p.get("probe") else [])
     if (run / "fix-context.md").exists():
         out += ["## Fix context", "", (run / "fix-context.md").read_text().strip(), ""]
@@ -439,6 +457,7 @@ def render(run, out_dir):
         "SUMMARY": summary_html(overview, entries, by_id), "CHANGES": changes_html(entries, others, by_id),
         "NAV_CHANGES": nav_html(entries, others),
         "RE_REVIEW": " · re-review of one fix run" if meta.get("Re-review") == "yes" else "",
+        "PANEL": " · panel of %s" % esc(meta["Panel"]) if meta.get("Panel") else "",
         "REVERSIBILITY_BADGE": " · " + rev if rev and has_stack else "",
         "REVERSIBILITY": "<p>%s</p>%s" % (rev, md(notes)) if rev else '<p class="clean">No reversibility given.</p>',
         "EARLIER": ('<section id="earlier"><h2>Earlier findings</h2><table class="earlier"><tr>%s</tr>%s</table></section>' % (
@@ -473,7 +492,8 @@ def main(argv):
         return 1
     print("report: %s" % report + ("\nfindings: %s" % findings_md if findings_md else ""))
     for d in findings:
-        print("finding: %s %s %d/10%s" % (d["id"], d["status"], d["score"], " · " + d["origin"] if d["origin"] else ""))
+        print("finding: %s %s %d/10%s%s" % (d["id"], d["status"], d["score"], " · " + d["origin"] if d["origin"] else "",
+                                          " · found by " + d["found_by"] if d["found_by"] else ""))
     print("".join("warning: %s\n" % w for w in warnings), end="")
     return 0
 

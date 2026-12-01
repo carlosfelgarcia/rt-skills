@@ -1,8 +1,8 @@
 ---
 name: rt-code-review
-description: Review a change in a Swift app or pipeline package with three reviewers and a verifier per finding, then open an HTML report that shows every change before and after.
+description: Review a change in a Swift app or pipeline package with three reviewers and a verifier per finding, then open an HTML report that shows every change before and after. Add `panel` to review with two model families that verify each other.
 disable-model-invocation: true
-argument-hint: "[PR number | ref] [stack]"
+argument-hint: "[PR number | ref] [stack] [panel[=<provider>/<model>]]"
 ---
 
 # RT code review
@@ -11,13 +11,15 @@ Three reviewers judge one **target** in parallel, one lane each, using the rule 
 
 ## 1. Resolve the target
 
-Follow [`target.md`](target.md). When no stack matches, or several do, stop, say which matched, and ask for the stack as an argument. When `rt-fix-findings` starts a **re-review**, add `Re-review: yes` to the target block: BASE is then the commit before its fix run (ADR 0010).
+A `panel` or `panel=<provider>/<model>` argument, in any place, starts a **panel**: take it out, then follow [`target.md`](target.md) with the rest. When no stack matches, or several do, stop, say which matched, and ask for the stack as an argument. When `rt-fix-findings` starts a **re-review**, add `Re-review: yes` to the target block: BASE is then the commit before its fix run (ADR 0010).
 
 **Done when** the target block is complete, as `target.md` defines it.
 
+In a panel, follow [`panel.md`](panel.md) now, in place of steps 2 and 3.
+
 ## 2. Start the agents
 
-One message, one `Agent` call each, no model override. Every prompt is: the target block, a role line, then "Return <what> in the shape the file defines, and nothing else."
+One message, one `Agent` call each, no model override, or `model: "opus"` when `rt-fix-findings` asks for it. Every prompt is: the target block, a role line, then "Return <what> in the shape the file defines, and nothing else."
 
 | Agent (`subagent_type`) | Role line: "You are the <role>. Read …, then follow them." | Returns |
 |---|---|---|
@@ -32,7 +34,7 @@ In a re-review, `rt-fix-findings` passes a **fix context**. Add its header and t
 
 Give each finding its **finding ID**: `A`, `T` or `Q` for the lane, then 1, 2, … in the reviewer's order. Skip to step 4 when there are none.
 
-Start one `rt-skills:rt-verifier` per finding, all in one message, no model override. Prompt: the target block; "You are the verifier. Read `<skill>/verifier-brief.md`, `<skill>/score.md` and `<skill>/stacks/<stack>/stack.md`, then follow them."; the finding's block exactly as returned, less its `Origin` line; "Return your verdict in the shape the brief defines, and nothing else." Never add a fix context.
+Start one `rt-skills:rt-verifier` per finding, all in one message, with the model override of step 2. Prompt: the target block; "You are the verifier. Read `<skill>/verifier-brief.md`, `<skill>/score.md` and `<skill>/stacks/<stack>/stack.md`, then follow them."; the finding's block exactly as returned, less its `Origin` line; "Return your verdict in the shape the brief defines, and nothing else." Never add a fix context.
 
 A finding's **status** is its verdict, with its proof for Confirmed and Regraded, such as `Regraded (Proven)`. Not worth fixing and Refuted are **dismissed**, and so, in a re-review, is a finding whose origin is Before the fix run. A failed verifier, or a block missing a line its verdict needs, makes the finding **Unverified**; start no second verifier.
 

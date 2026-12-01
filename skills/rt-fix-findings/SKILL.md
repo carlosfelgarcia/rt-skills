@@ -50,9 +50,11 @@ The stack is the argument, else the findings file's `Stack`, else detection. Fol
 
 The starting fix context is the findings file's `Fix context`, when it has one.
 
+When the findings file has a `Panel` line, this fix run's source is a **panel** (ADR 0015): every agent it starts, here and in the re-review, runs with `model: "opus"`.
+
 ## 5. Verify
 
-Start one verifier per marked finding, in one message, as step 3 of `<review folder>/SKILL.md` says, including its host probes. The prompt holds the finding's block alone: no earlier verdict, fix context or other bot's opinion.
+Start one verifier per marked finding, in one message, as step 3 of `<review folder>/SKILL.md` says, including its host probes. The prompt holds the finding's block alone: no earlier verdict, ruling, fix context or other bot's opinion.
 
 ## 6. Sort
 
@@ -75,7 +77,7 @@ A finding with no origin, from a first review or a bot, skips the origin rows. A
 
 ## 7. Fix
 
-One finding at a time, highest score first, then by ID. A verifier's `Fix` replaces the reviewer's.
+One finding at a time, highest score first, then by ID. A verifier's `Fix` replaces the reviewer's, and a ruling's `Fix` replaces both.
 
 1. Read the code at the head. When an earlier fix of this run already solved it, it is **Fixed** with that commit.
 2. Make the smallest change that solves it. When it needs more than the finding describes, such as a redesign, it is **Held** with that reason: `git restore .` and delete any file you created.
@@ -100,7 +102,7 @@ In a report run, write each finding's result into the findings file as its `Outc
 
 ## 10. Re-review
 
-With no commits since `PRE_FIX`, or a remaining failure of the fixes, skip the re-review and record why. Otherwise follow all of `<review folder>/SKILL.md` as a re-review, with `PRE_FIX` as the ref, the stack, and this fix context. Its target is then only this run's commits.
+With no commits since `PRE_FIX`, or a remaining failure of the fixes, skip the re-review and record why. Otherwise follow all of `<review folder>/SKILL.md` as a re-review, with `PRE_FIX` as the ref, the stack, and this fix context. When the source is a panel, ask it for `model: "opus"`; the re-review itself is never a panel. Its target is then only this run's commits.
 
 **Done when** the re-review's report and findings file are written, or the skip and its reason are recorded.
 

@@ -145,7 +145,7 @@ One of the two models of a panel. One of them is always the lead.
 _Avoid_: model A, model B, judge
 
 **Lead**:
-The Claude panelist of a panel, Opus by default. It rules on disputes.
+The Claude panelist of a panel, always Opus. It rules on disputes of its own findings.
 _Avoid_: chief, leader
 
 **Dispute**:
