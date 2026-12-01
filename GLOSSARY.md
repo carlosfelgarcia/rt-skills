@@ -16,6 +16,14 @@ _Avoid_: coverage reviewer
 The code reviewer that judges whether the production code in a change works.
 _Avoid_: Q&A reviewer, quality reviewer
 
+**QA shard**:
+The part of a large change's production files that one QA reviewer judges, with the files of one type kept together. A change below the size limit has one QA reviewer and no shards.
+_Avoid_: batch, group, slice
+
+**Await table**:
+What the QA reviewer returns for each changed async function that writes stored state: one row per `await`, naming the entry points that can run while the function is suspended and what each reads, and where each failure branch leaves each field and which later call recovers it.
+_Avoid_: trace table, state table
+
 **Target**:
 The change a code review judges or a walkthrough explains.
 _Avoid_: review target, scope, input
@@ -89,7 +97,7 @@ One pass of fixing a single set of findings: the findings of one report, or one 
 _Avoid_: fix pass, fix loop
 
 **Re-review**:
-The one code review at the end of a fix run, with a fix context. It judges only the commits of that fix run: it reports a fix that does not solve its finding, and a Blocking issue that a fix added. It does not look for issues that existed before the fixes, or for smaller issues in the fixes' code.
+The one code review at the end of a fix run, with a fix context. It judges only the commits of that fix run: it reports a fix that does not solve its finding, and an issue that a fix added: a Blocking issue in any lane, or a bug on a rare path in the QA lane. It does not look for issues that existed before the fixes, or for smaller issues in the fixes' code.
 _Avoid_: second review, follow-up review
 
 **Held finding**:
@@ -101,7 +109,7 @@ Where a re-review finding comes from, proposed by its reviewer and settled by it
 _Avoid_: regression, cause, source
 
 **Skipped finding**:
-A finding that a fix run leaves unfixed because its score is below the threshold, or, for a finding that a fix added, below the Blocking band. It may be real, but it is not worth a commit at this threshold. The fix context records it.
+A finding that a fix run leaves unfixed because its score is below the threshold, or, for a finding that a fix added, below the Blocking band (below 7 in the QA lane). It may be real, but it is not worth a commit at this threshold. The fix context records it.
 _Avoid_: ignored finding, held finding
 
 **Threshold**:
