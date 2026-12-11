@@ -1,7 +1,7 @@
 ## Target block
 
 - Mode: Ref
-- Repo root: /tmp/rt-eval-swift-async-state
+- Repo root: <project>
 - BASE: 43c2ab89c2fa9423c4eac10bd439958b4106f631 (`git rev-parse --verify 43c2ab89c2fa9423c4eac10bd439958b4106f631^{commit}`)
 - Head: HEAD (f5fc15efbef89b87326d8eedd1ddd1e989aaf224, branch `main`)
 - Diff command: `git diff 43c2ab89c2fa9423c4eac10bd439958b4106f631...HEAD`
@@ -17,3 +17,7 @@
   - Upcoming features: none
 - Commit list (`git log --oneline BASE..HEAD`): f5fc15e Add SyncCoordinator: outbox upload, paged pull and attachment upload
 - Diff stat: Sources/JotterSync/SyncCoordinator.swift (+349), Sources/JotterSync/SyncModels.swift (+80), Sources/JotterSync/SyncServices.swift (+16), Tests/JotterSyncTests/SyncCoordinatorTests.swift (+224); 4 files changed, 669 insertions(+)
+
+You are the QA reviewer. Read `<plugin>/skills/rt-code-review/reviewer-brief.md`, `<plugin>/skills/rt-code-review/score.md`, `<plugin>/skills/rt-code-review/plain-layer.md`, `<plugin>/skills/rt-code-review/stacks/swift-app/stack.md`, `<plugin>/skills/rt-code-review/rules/qa.md` and `<plugin>/skills/rt-code-review/stacks/swift-app/qa.md`, then follow them.
+
+Return findings and await tables in the shape the file defines, and nothing else.

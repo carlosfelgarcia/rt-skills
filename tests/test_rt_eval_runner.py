@@ -1,0 +1,282 @@
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import pathlib
+import shutil
+import stat
+import subprocess
+import tempfile
+import textwrap
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("runner", HERE.parent / "skills" / "rt-eval" / "runner.py")
+runner = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(runner)
+
+FAKE_CLAUDE = textwrap.dedent('''\
+    #!/usr/bin/env python3
+    import json, os, sys, time
+    args = sys.argv[1:]
+    prompt = args[args.index("-p") + 1]
+    plugin = args[args.index("--plugin-dir") + 1] if "--plugin-dir" in args else None
+    if "SLEEP" in prompt:
+        time.sleep(30)
+    if "CRASH" in prompt:
+        sys.exit(3)
+    with open(os.path.join(os.getcwd(), "args.json"), "w") as fh:
+        json.dump(args, fh)
+    open(os.path.join(os.getcwd(), "made.txt"), "w").write("new file\\n")
+    print(json.dumps({"type": "system", "subtype": "init"}))
+    content = []
+    if plugin:
+        content.append({"type": "tool_use", "name": "Skill", "input": {"skill": "demo:greet"}})
+        content.append({"type": "tool_use", "name": "Read",
+                        "input": {"file_path": os.path.join(plugin, "skills", "greet", "notes.md")}})
+    content.append({"type": "tool_use", "name": "Read", "input": {"file_path": "/etc/hosts"}})
+    print(json.dumps({"type": "assistant", "message": {"content": content}}))
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 3,
+                      "total_cost_usd": 0.01, "result": "Done: " + prompt[:40]}))
+''')
+
+
+def sh(cwd, *args):
+    env = dict(os.environ, **runner.GIT_ENV)
+    subprocess.run(list(args), cwd=cwd, check=True, capture_output=True, env=env)
+
+
+def write(path, text):
+    path = pathlib.Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+class Repo(unittest.TestCase):
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp()).resolve()
+        self.repo = self.tmp / "repo"
+        write(self.repo / ".claude-plugin" / "plugin.json", json.dumps({"name": "demo"}))
+        write(self.repo / "skills" / "greet" / "SKILL.md", "---\nname: greet\n---\nSay hi.\n")
+        write(self.repo / "skills" / "greet" / "notes.md", "old notes\n")
+        write(self.repo / "skills" / "rt-eval" / "SKILL.md", "scaffold\n")
+        write(self.repo / "skills" / "rt-test-audit" / "SKILL.md", "real skill\n")
+        write(self.repo / "agents" / "helper.md", "---\nname: helper\ntools: Read, Grep\n---\n\nYou help.\n")
+        write(self.repo / "evals" / "greet" / "one" / "answer-key.md", "secret\n")
+        write(self.repo / "CLAUDE.md", "# Rules\nold rule\n")
+        sh(self.repo, "git", "init", "-q", "-b", "main")
+        sh(self.repo, "git", "add", "-A")
+        sh(self.repo, "git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init")
+        self.run_dir = self.tmp / "run"
+        self.run_dir.mkdir()
+        self.claude = self.tmp / "fake-claude"
+        self.claude.write_text(FAKE_CLAUDE)
+        self.claude.chmod(self.claude.stat().st_mode | stat.S_IEXEC)
+
+    def tearDown(self):
+        for sandbox in self.sandboxes():
+            shutil.rmtree(sandbox, ignore_errors=True)
+        shutil.rmtree(self.tmp)
+
+    def sandboxes(self):
+        found = []
+        for root, _dirs, files in os.walk(self.run_dir):
+            if "facts.json" in files:
+                found.append(json.loads(pathlib.Path(root, "facts.json").read_text())["sandbox"])
+        return found
+
+    def arms(self, subject, base="main"):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return runner.cmd_arms(str(subject), base, str(self.run_dir))
+
+    def case(self, name, entry="User", prompt="Please tidy the notes.", project="notes-app", extra=""):
+        case_dir = self.tmp / "cases" / name
+        write(case_dir / "case.md", "# %s\n\n- Entry: %s\n- Project: %s\n%s\nWhat it shows.\n"
+              % (name, entry, project, extra))
+        write(case_dir / "prompt.md", prompt + "\n")
+        write(case_dir / "fixture" / "README.md", "A small project.\n")
+        return case_dir
+
+
+class Arms(Repo):
+    def test_plugin_arms_differ_only_in_the_subject(self):
+        write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")
+        write(self.repo / "agents" / "helper.md", "---\nname: helper\ntools: Read\n---\n\nChanged.\n")
+        info = self.arms(self.repo / "skills" / "greet" / "notes.md")
+        self.assertEqual(info["kind"], "plugin")
+        self.assertEqual(info["skill_name"], "greet")
+        self.assertTrue(info["variant_uncommitted"])
+        variant = self.run_dir / "arms" / "variant" / "repo"
+        baseline = self.run_dir / "arms" / "baseline" / "repo"
+        self.assertEqual((variant / "skills/greet/notes.md").read_text(), "new notes\n")
+        self.assertEqual((baseline / "skills/greet/notes.md").read_text(), "old notes\n")
+        self.assertIn("Changed.", (baseline / "agents/helper.md").read_text())
+        for arm in (variant, baseline):
+            self.assertFalse((arm / "evals").exists())
+            self.assertFalse((arm / "skills/rt-eval").exists())
+            self.assertFalse((arm / "CLAUDE.md").exists())
+            self.assertTrue((arm / "skills/rt-test-audit/SKILL.md").exists())
+
+    def test_base_none_drops_a_whole_skill(self):
+        info = self.arms(self.repo / "skills" / "greet", base="none")
+        self.assertFalse((self.run_dir / "arms/baseline/repo/skills/greet").exists())
+        self.assertTrue((self.run_dir / "arms/variant/repo/skills/greet/SKILL.md").exists())
+        self.assertFalse(info["baseline_has_subject"])
+
+    def test_same_arms_stop(self):
+        with self.assertRaises(runner.Failure):
+            self.arms(self.repo / "skills" / "greet")
+
+    def test_claude_md_is_a_file_unit(self):
+        write(self.repo / "CLAUDE.md", "# Rules\nnew rule\n")
+        info = self.arms(self.repo / "CLAUDE.md")
+        self.assertEqual(info["kind"], "claude-md")
+        self.assertEqual((self.run_dir / "arms/baseline/CLAUDE.md").read_text(), "# Rules\nold rule\n")
+        self.assertEqual((self.run_dir / "arms/variant/CLAUDE.md").read_text(), "# Rules\nnew rule\n")
+
+    def test_subject_new_since_base(self):
+        write(self.repo / "skills" / "greet" / "extra.md", "brand new\n")
+        info = self.arms(self.repo / "skills" / "greet" / "extra.md")
+        self.assertFalse(info["baseline_has_subject"])
+        self.assertTrue(info["baseline_has_unit"])
+        self.assertFalse((self.run_dir / "arms/baseline/repo/skills/greet/extra.md").exists())
+
+    def test_outside_git_stops(self):
+        loose = self.tmp / "loose.md"
+        loose.write_text("x\n")
+        with self.assertRaises(runner.Failure):
+            self.arms(loose)
+
+
+class Check(Repo):
+    def check(self, case_dir):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = runner.cmd_check(str(self.run_dir), str(case_dir))
+        return code, out.getvalue()
+
+    def test_prompt_word_stops(self):
+        write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")
+        self.arms(self.repo / "skills" / "greet" / "notes.md")
+        code, out = self.check(self.case("leaky", prompt="Evaluate how you tidy notes."))
+        self.assertEqual(code, 1)
+        self.assertIn("stop: prompt: Evaluate", out)
+
+    def test_real_skill_names_pass(self):
+        write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")
+        self.arms(self.repo / "skills" / "greet" / "notes.md")
+        code, out = self.check(self.case("slash", prompt="/demo:rt-test-audit Sources"))
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip(), "clean")
+
+    def test_fixture_names_are_for_review(self):
+        write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")
+        self.arms(self.repo / "skills" / "greet" / "notes.md")
+        case_dir = self.case("tests")
+        write(case_dir / "fixture" / "Tests" / "AppTests.swift", "import XCTest\n")
+        code, out = self.check(case_dir)
+        self.assertEqual(code, 0)
+        self.assertIn("review: path Tests: Tests", out)
+
+    def test_project_slug_stops(self):
+        write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")
+        self.arms(self.repo / "skills" / "greet" / "notes.md")
+        code, out = self.check(self.case("slug", project="judge-app"))
+        self.assertEqual(code, 1)
+        self.assertIn("stop: project name: judge-app", out)
+
+
+class Run(Repo):
+    def run_case(self, case_dir, runs=1, timeout=20):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            runner.cmd_run(str(self.run_dir), str(case_dir), runs, "opus", timeout, 4, str(self.claude))
+        return out.getvalue()
+
+    def test_user_runs_capture_output_changes_and_facts(self):
+        write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")
+        self.arms(self.repo / "skills" / "greet" / "notes.md")
+        table = self.run_case(self.case("tidy"), runs=2)
+        self.assertIn("| variant-2 | ok |", table)
+        for label in ("baseline-1", "baseline-2", "variant-1", "variant-2"):
+            folder = self.run_dir / "tidy" / label
+            self.assertTrue((folder / "output.md").read_text().startswith("Done: Please tidy"))
+            self.assertIn("+new file", (folder / "changes.diff").read_text())
+            facts = json.loads((folder / "facts.json").read_text())
+            self.assertTrue(facts["skill_invoked"])
+            self.assertTrue(facts["subject_loaded"])
+            self.assertEqual(facts["tool_calls"], 3)
+            self.assertTrue(pathlib.Path(facts["sandbox"]).name.startswith("notes-app-"))
+            args = json.loads(pathlib.Path(facts["sandbox"], "notes-app", "args.json").read_text())
+            self.assertEqual(args[args.index("--setting-sources") + 1], "project")
+            plugin = args[args.index("--plugin-dir") + 1]
+            notes = pathlib.Path(plugin, "skills", "greet", "notes.md").read_text()
+            self.assertEqual(notes, "old notes\n" if label.startswith("baseline") else "new notes\n")
+
+    def test_caller_runs_as_the_agent_with_parts(self):
+        write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")
+        self.arms(self.repo / "skills" / "greet" / "notes.md")
+        case_dir = self.case("parts", entry="Caller", extra="- Agent: `agents/helper.md`\n",
+                             prompt="## Part 1\n\nRead <plugin>/skills/greet/notes.md in <project>.\n\n"
+                                    "## Part 2\n\nSecond part.")
+        self.run_case(case_dir)
+        folder = self.run_dir / "parts" / "variant-1"
+        output = (folder / "output.md").read_text()
+        self.assertIn("## Part 1", output)
+        self.assertIn("## Part 2", output)
+        facts = json.loads((folder / "facts.json").read_text())
+        args = json.loads(pathlib.Path(facts["sandbox"], "notes-app", "args.json").read_text())
+        self.assertEqual(args[args.index("--tools") + 1], "Read,Grep")
+        self.assertIn("You help.", args[args.index("--system-prompt") + 1])
+        self.assertNotIn("--plugin-dir", args)
+        self.assertNotIn("<plugin>", args[args.index("-p") + 1])
+        self.assertIsNone(facts["skill_invoked"])
+
+    def test_timeout_and_crash_are_flagged(self):
+        write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")
+        self.arms(self.repo / "skills" / "greet" / "notes.md")
+        self.run_case(self.case("slow", prompt="SLEEP please"), timeout=1)
+        facts = json.loads((self.run_dir / "slow" / "baseline-1" / "facts.json").read_text())
+        self.assertEqual(facts["status"], "timeout")
+        self.assertIn("(no result: timeout)", (self.run_dir / "slow" / "baseline-1" / "output.md").read_text())
+        self.run_case(self.case("bad", prompt="CRASH please"))
+        facts = json.loads((self.run_dir / "bad" / "variant-1" / "facts.json").read_text())
+        self.assertEqual(facts["status"], "crash")
+
+    def test_pack_hides_the_arm(self):
+        write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")
+        self.arms(self.repo / "skills" / "greet" / "notes.md")
+        case_dir = self.case("tidy")
+        self.run_case(case_dir, runs=2)
+        with contextlib.redirect_stdout(io.StringIO()):
+            runner.cmd_pack(str(self.run_dir), str(case_dir))
+        key = json.loads((self.run_dir / "tidy" / "pack-key.json").read_text())
+        self.assertEqual(sorted(key.values()), ["baseline-1", "baseline-2", "variant-1", "variant-2"])
+        pack = self.run_dir / "tidy" / "pack"
+        self.assertEqual(sorted(os.listdir(pack)), sorted(key))
+        for label in key:
+            self.assertEqual(sorted(os.listdir(pack / label)), ["changes.diff", "output.md"])
+
+
+class Cases(unittest.TestCase):
+    def test_bad_case_files_stop(self):
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        try:
+            write(tmp / "c" / "case.md", "- Entry: Robot\n- Project: app\n")
+            write(tmp / "c" / "prompt.md", "hi\n")
+            with self.assertRaises(runner.Failure):
+                runner.read_case(str(tmp / "c"))
+            write(tmp / "c" / "case.md", "- Entry: User\n- Project: app\n")
+            write(tmp / "c" / "prompt.md", "## Part 1\n\na\n\n## Part 2\n\nb\n")
+            with self.assertRaises(runner.Failure):
+                runner.read_case(str(tmp / "c"))
+            write(tmp / "c" / "case.md", "- Entry: Caller\n- Project: app\n")
+            with self.assertRaises(runner.Failure):
+                runner.read_case(str(tmp / "c"))
+        finally:
+            shutil.rmtree(tmp)
+
+
+if __name__ == "__main__":
+    unittest.main()

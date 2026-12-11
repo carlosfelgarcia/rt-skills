@@ -25,4 +25,4 @@ So we made two changes, both in the QA lane only:
 - In a panel, each panelist's tables are checked on their own. A follow-up reviewer runs on the panelist that missed the functions, and its findings count as that panelist's.
 - The await tables go in `qa-tables.md` in the run folder, not in the report or the findings file. `rt-fix-findings` never reads them.
 - The pipeline stack gets the trace of failure branches over stored state through `rules/qa.md`, but no await table, because its code does not use `await`.
-- `evals/reviewer/swift-async-state/` holds a synthetic fixture with the four bug kinds seeded in it. It records a baseline of three QA reviewer runs from before the change, and three runs from after it.
+- `evals/rt-code-review/swift-async-state/` holds a synthetic fixture with the four bug kinds seeded in it. It records a baseline of three QA reviewer runs from before the change, and three runs from after it.
