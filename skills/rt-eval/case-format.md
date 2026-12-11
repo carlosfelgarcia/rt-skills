@@ -1,0 +1,67 @@
+# Case format
+
+A **case** is one task that both arms of an eval do. It lives in the subject's repo, in `evals/<group>/<case>/`, or in `evals/private/<group>/<case>/` when its fixture holds code that must stay out of a public repo (add `evals/private/` to the repo's `.gitignore` first when it is not there). `<group>` is the name of the skill that holds the subject, or, for a subject outside a skill, its file name without the extension, in lower case (`claude` for a `CLAUDE.md`). `<case>` is a short slug for the task.
+
+| File | Holds |
+|---|---|
+| `case.md` | A `#` title, the fields below as `- Key: value` lines, then a paragraph on what the case shows about the subject. |
+| `prompt.md` | The prompt, exactly as a run receives it. A Caller case whose parent starts several agents for one job puts each prompt under a `## Part <n>` heading; a run is then every part, started at once in the same project. |
+| `fixture.sh` or `fixture/` | The project a run starts in. One of the two, or neither for an empty project. `fixture.sh` may build it from other folders of the case, such as `base/` and `head/`. |
+| `answer-key.md` | The **answer key**, when the subject's job has right answers. |
+| `rubric.md` | The **rubric**, when it has none, or for what the key does not cover. A case has an answer key, a rubric or both. |
+| `results.md` | One row per eval of the case. |
+| `runs/` | Optional: older recorded returns, kept as history. rt-eval writes its runs to `/tmp`. |
+
+## Fields
+
+- **Entry**: `User` or `Caller`. A **User** case starts as a user would: an organic request, or, for a skill only a user can start (`disable-model-invocation: true`), its slash command with arguments, such as `/rt-skills:rt-test-audit Sources/Sync`. A **Caller** case starts as the agent a parent skill hands the subject to, with the exact prompt the parent sends.
+- **Project**: a lower-case slug that a real project might have, such as `jotter-sync`. The run works in `/tmp/<project>-<6 hex digits>/<project>/`.
+- **Covers**: the subject files the case exercises, as repo-relative paths in backticks, separated by commas. A case applies to a subject when one of these paths is the subject, sits inside it or holds it.
+- **Agent**: Caller only. The agent definition the parent starts, as a path inside the plugin, such as `agents/rt-reviewer.md`. Its body becomes the run's system prompt and its `tools` the run's tools.
+- **Place**: only when the subject is a plain file, neither in a plugin or skill nor a `CLAUDE.md`: where the file goes in the project, such as `docs/agents/review.md`.
+
+## The prompt
+
+`<project>` in `prompt.md` becomes the run's project folder, and `<plugin>` the arm's copy of the plugin, as absolute paths.
+
+A User prompt is what a user would type for the job, stating the goal and leaving out the meta: "add an offline mode to the notes sync", never "show how you follow the sync rules". It asks for design notes in general when the case needs them, never for the skills, rules or files the run used: that question makes runs cite more than they apply, and the transcript already shows what they read. It names no other run and no arm.
+
+A Caller prompt is the parent's prompt as the parent skill's step builds it today, with `<plugin>` in place of the plugin's path. The case pins it: when the parent's prompt changes, update `prompt.md` before the next eval.
+
+## The fixture
+
+`fixture.sh <dir>` builds the project at `<dir>`, which does not exist or is empty, and leaves the head commit checked out. It fixes the author, committer and dates, so the commit SHAs are the same on every run and a Caller prompt can name them; see `evals/rt-code-review/swift-async-state/fixture.sh`. A `fixture/` folder is copied as it is, and the runner commits it as "Initial commit".
+
+The fixture holds what the organic task would find in a real project: the code, the config, the docs a user would have. Every name and text in it reads as that project's own. Nothing in it says what is measured, which lines are planted, or that it is a fixture.
+
+## The answer key
+
+```
+| ID | Where | Kind | What a right answer holds | Score |
+```
+
+One row per item, with the score range when the subject scores what it finds. Below the table, a `## How to judge a run` section: when a run catches an item (such as "a finding whose `Where` is in the same function and whose `What` describes the same failure"), what counts as an other finding, and, when runs have reported real issues that are not items, a `Known extras` list, so they are not counted against the fixture again.
+
+## The rubric
+
+Three to six criteria. Each is a `### <name>` heading, one sentence on what it checks, then three lines: what a 10, a 5 and a 1 look like for this case. Add `(process)` to the heading of a criterion about how a run worked, such as whether it read a rule before writing code: the judge grades it from the run facts, never from what the run says it did. Only the judge reads the rubric.
+
+## Results
+
+```
+# Results
+
+| Date | Variant | Base | Model | Runs | Baseline grade | Variant grade | Conclusion | Notes |
+|---|---|---|---|---|---|---|---|---|
+```
+
+`Variant` is the short HEAD SHA, with `+ uncommitted` when the subject had uncommitted changes. `Base` is the base ref and short SHA, or `none`. Older history goes below the table, under its own heading.
+
+## Drafting a case
+
+Read the subject end to end and list its distinct jobs: the branches where runs take different paths through it. Draft one case per job that matters to what the user counts as success, at most three. For each:
+
+- Pick the entry: User when a user or the model starts the subject, Caller when a parent skill hands it to an agent.
+- Write the prompt and build the smallest fixture where the job has something real to do.
+- Write an answer key when the job has right answers that a person can check, such as bugs to find or files to change. Seed the fixture with them, and prove each one before any run, as the reviewer cases did with a throwaway test kept out of the fixture.
+- Write a rubric when the job has no single right answer, such as a design or a piece of writing.

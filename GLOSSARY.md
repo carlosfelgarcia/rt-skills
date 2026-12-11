@@ -248,3 +248,53 @@ _Avoid_: copyright header, file header, legal notice
 A comment audit of every comment in the repo, batch by batch, started with `codebase`. It commits each batch.
 _Avoid_: campaign, sweep
 
+
+### Eval
+
+**Eval**:
+A comparison of two arms, the baseline and the variant, on the same cases, to learn whether a subject makes an agent do its job better. It never scores one subject on its own.
+_Avoid_: test, benchmark, experiment, arena
+
+**Subject**:
+The instruction text that an eval judges: a skill, a rule or brief file, a section of a CLAUDE.md, or a prompt, in any repo. A process counts only when it is written as instructions an agent follows.
+_Avoid_: skill under test, target, prompt
+
+**Baseline**:
+The arm of an eval that runs without the change: the subject's current version, or no subject at all when the subject is new.
+_Avoid_: control, before
+
+**Variant**:
+The arm of an eval that runs with the change: the new or edited subject.
+_Avoid_: after, candidate, treatment
+
+**Case**:
+One task that both arms of an eval do: its prompt, its fixture (the files or repo it starts from), and its answer key, its rubric or both.
+_Avoid_: scenario, test case, task
+
+**Run**:
+One arm doing one case once. Runs sample, so each arm does each case several times.
+_Avoid_: candidate, trial, attempt
+
+**Judge**:
+The agent that grades every run of a rubric case, of both arms, in one pass and on one scale, seeing each run by a label only, never by its arm. It is a Claude model unless the user names another.
+_Avoid_: grader, evaluator, scorer
+
+**Entry**:
+How a case's runs start: **User** (the prompt a user would type, or the slash command for a skill only a user can start) or **Caller** (the exact prompt a parent skill gives one of its agents, run as that agent).
+_Avoid_: mode, trigger
+
+**Answer key**:
+The known right answers of a case, such as the seeded bugs a reviewer should find, against which each run's output is checked.
+_Avoid_: expected output, ground truth, oracle
+
+**Rubric**:
+Three to six concrete criteria for a case with no single right answer, that only the judge sees.
+_Avoid_: scorecard, criteria list
+
+**Grade**:
+A number from 1 to 10 for how well one arm did its job in an eval, 10 the best, given to both arms in one pass so the two can be compared.
+_Avoid_: score, rating, mark
+
+**Conclusion**:
+What an eval says about the variant: **Good** (it does better than the baseline and loses nothing), **Needs more work** (it loses something the baseline does), or **Inconclusive** (no difference shows, or the judge and the main session disagree). It follows the eval's rules, not the grades, so a variant that loses one answer-key item needs more work even with the higher grade.
+_Avoid_: verdict, result, outcome
