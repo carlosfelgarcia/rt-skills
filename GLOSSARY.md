@@ -237,7 +237,7 @@ A comment that a comment audit keeps because its meaning is below the ADR bar an
 _Avoid_: allowed comment, keeper
 
 **Diff audit**:
-A comment audit or test audit of what the current branch's changes add or sit inside, started with `diff`. A comment diff audit covers committed and uncommitted changes and leaves its edits uncommitted, for the user to commit with their work. A test diff audit covers committed changes only and commits each batch.
+A comment audit or test audit of what the current branch's changes add or sit inside, started with `diff`. A comment diff audit covers committed and uncommitted changes and leaves its edits uncommitted, for the user to commit with their work. A test diff audit covers committed changes only and commits each batch. With `auto`, as in a wrap-up, either one edits without asking and commits its audit decisions.
 _Avoid_: branch audit, quick audit
 
 **License header**:
@@ -248,6 +248,27 @@ _Avoid_: copyright header, file header, legal notice
 A comment audit of every comment in the repo, batch by batch, started with `codebase`. It commits each batch.
 _Avoid_: campaign, sweep
 
+### Wrap-up
+
+**Chief of staff**:
+The main session of a wrap-up. It starts one agent for each step, decides which step runs next and writes the report. It does not edit code while the steps run.
+_Avoid_: lead, orchestrator, manager
+
+**Wrap-up**:
+The work on a branch between its code review and the user's last look: fix runs, then a comment audit, then a test audit, then one report of them all.
+_Avoid_: post-review, follow-through, cleanup
+
+**Audit decision**:
+One change that a comment audit or a test audit made without asking the user, with its ID (`C` and a number for a comment, `D` and a number for a test), its reason, its original text and its commit. The user can have it reverted by its ID, and a later wrap-up of the same branch leaves a reverted one alone.
+_Avoid_: decision, auto-fix, audit finding
+
+**Second check**:
+The read-only agent that looks at every change an audit plans, before the first edit, when no user approves them. What it disagrees with stays as it is and goes to the user.
+_Avoid_: verifier, second reviewer, approval
+
+**Decisions file**:
+The record an audit leaves when it runs without asking: each audit decision, and each item it left alone, with its ID. The wrap-up's report and every revert read it.
+_Avoid_: audit log, change log
 
 ### Eval
 

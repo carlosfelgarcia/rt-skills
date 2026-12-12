@@ -25,3 +25,5 @@ Write the ADR where the repo's `docs/agents/domain.md` points, else in `docs/adr
 ## Issue
 
 File it in the tracker that the repo's `docs/agents/issue-tracker.md` describes, or where the user said in step 4. One issue per hack. The title states the hack as a problem to fix. The body gives the file and symbol, the comment quoted as it was, why the code is a hack, and what a fix looks like when the evidence shows it. Record each issue's URL.
+
+Label every issue `comment-audit`, so the user sees where it came from, and `needs-triage` too when the tracker has it (`docs/agents/triage-labels.md` gives the repo's own name for it). Create the first when the repo lacks it: `gh label create comment-audit --color C5DEF5 --description "Filed by a comment audit"`. An open `comment-audit` issue that already covers the hack takes the comment instead of a new issue.

@@ -1,0 +1,132 @@
+<!doctype html>
+<!--
+  Page template for rt-chief-of-staff reports, grouped by what the user must do. render.py fills each
+  placeholder in double braces; edit the page layout here and the card markup in render.py.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wrap-up: {{BRANCH}}</title>
+<style>
+  /* Colors follow the theme inside T3, and fall back to a light page in a browser */
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f7f7f5; color: var(--foreground, #1f2328);
+         font: 15px/1.55 var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif); }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 24px 64px; }
+  .in-t3 body { background: none; }
+  .in-t3 main { padding: 0 0 16px; }
+  h1 { margin: 0 0 4px; font-size: 23px; }
+  h1::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 10px; border-radius: 50%; background: var(--success, #1a7f37); }
+  h1.wait::before { background: var(--warning, #bf8700); }
+  h1.stopped::before { background: var(--destructive, #cf222e); }
+  h2 { margin: 36px 0 2px; font-size: 18px; }
+  h3 { margin: 0; font-size: 15px; }
+  h3.group { margin: 18px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-foreground, #656d76); }
+  h4 { margin: 8px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-foreground, #656d76); }
+  p { margin: 6px 0; overflow-wrap: anywhere; }
+  a { color: inherit; }
+  .muted, .clean { color: var(--muted-foreground, #656d76); font-size: 13px; }
+  .alert { border-left: 4px solid var(--destructive, #cf222e); padding: 4px 12px; }
+  ol.steps { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  ol.steps li { padding: 10px 14px; background: var(--card, #fff); border: 1px solid var(--border, #d8dee4); border-radius: var(--radius, 6px); }
+  ol.steps strong { display: block; font-size: 18px; overflow-wrap: anywhere; }
+  .card { margin: 8px 0; padding: 10px 14px; background: var(--card, #fff); border: 1px solid var(--border, #d8dee4); border-radius: var(--radius, 6px); }
+  .card.need { border-left: 4px solid var(--warning, #bf8700); }
+  .card.done { border-left-color: var(--border, #d8dee4); opacity: .75; }
+  .ask { font-weight: 600; }
+  .pick { display: grid; align-items: start; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; }
+  .pick input { margin: 5px 0 0; }
+  .id { font: 700 13px var(--font-mono, ui-monospace, "SFMono-Regular", Menlo, monospace); color: var(--muted-foreground, #656d76); margin-right: 4px; }
+  .tag { font-size: 11px; font-weight: 600; color: var(--muted-foreground, #656d76); white-space: nowrap;
+         border: 1px solid var(--border, #d8dee4); border-radius: 10px; padding: 1px 8px; }
+  .undo { position: sticky; top: 0; z-index: 1; display: flex; gap: 10px; align-items: center; margin: 10px 0; padding: 8px 14px;
+          background: var(--background, #fff); border: 1px solid var(--border, #d8dee4); border-radius: var(--radius, 6px); }
+  .undo code { flex: 1; font-weight: 600; user-select: all; overflow-wrap: anywhere; }
+  button { font: inherit; font-size: 13px; padding: 3px 12px; cursor: pointer; color: inherit; background: var(--secondary, #f6f8fa);
+           border: 1px solid var(--border, #d8dee4); border-radius: 6px; }
+  .pair { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .side { min-width: 0; padding: 0 12px 6px; border: 1px solid var(--border, #d8dee4); border-top-width: 3px; border-radius: var(--radius, 6px); }
+  .side.before { border-top-color: rgba(248, 81, 73, .55); }
+  .side.now { border-top-color: rgba(46, 160, 67, .65); }
+  details { margin: 8px 0 0; }
+  summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted-foreground, #656d76); }
+  details.fold > summary { font-size: 14px; }
+  dl { margin: 6px 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; }
+  dt { font-weight: 600; color: var(--muted-foreground, #656d76); }
+  dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  ul { margin: 6px 0; padding-left: 20px; }
+  code, pre { font-family: var(--font-mono, ui-monospace, "SFMono-Regular", Menlo, monospace); font-size: 13px; }
+  pre { margin: 6px 0 0; padding: 8px 10px; overflow-x: auto; background: var(--code-background, #f6f8fa);
+        border: 1px solid var(--border, #d8dee4); border-radius: 4px; }
+  .js-only { display: none; }
+  .js .js-only { display: flex; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1 class="{{MOOD}}">{{HEADLINE}}</h1>
+  <div class="muted">{{REPO}} · {{BRANCH}} · {{STACK}} · <code>{{START}}..{{HEAD}}</code> · {{DATE}}</div>
+  {{ALERTS}}
+  <ol class="steps">{{STEPS}}</ol>
+</header>
+
+<section id="needs">
+  <h2>Needs you</h2>
+  <p class="muted">What the wrap-up could not settle. Reply in the thread with the ID and your answer, such as “A3: leave it”.</p>
+  {{NEEDS}}
+</section>
+
+<!-- if decided -->
+<section id="decided">
+  <h2>Decided for you</h2>
+  <p class="muted">Changed without asking. Select what you want back, then paste the line in the thread.</p>
+  <div class="undo js-only"><code id="undo">Nothing selected</code><button type="button" id="copy">Copy</button></div>
+  {{DECIDED}}
+</section>
+<!-- end decided -->
+
+<section id="fixed">
+  <h2>What was fixed</h2>
+  <p class="muted">From the code review, highest score first.</p>
+  {{FIXED}}
+</section>
+
+<section id="left">
+  <h2>Left as it was</h2>
+  {{LEFT}}
+</section>
+
+<section id="proof">
+  <h2>Proof</h2>
+  {{PROOF}}
+</section>
+</main>
+<script>
+  // Inside T3 the theme variables exist: the page then follows the thread's theme
+  if (getComputedStyle(document.documentElement).getPropertyValue("--background").trim()) {
+    document.documentElement.classList.add("in-t3");
+  }
+  document.documentElement.classList.add("js");
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("input.box"));
+  var line = document.getElementById("undo"), copy = document.getElementById("copy");
+  function update() {
+    var ids = boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; });
+    line.textContent = ids.length ? "revert " + ids.join(" ") : "Nothing selected";
+    copy.disabled = !ids.length;
+    copy.textContent = "Copy";
+  }
+  if (line) {
+    boxes.forEach(function (b) { b.addEventListener("change", update); });
+    copy.addEventListener("click", function () {
+      // Where the clipboard is blocked, select the line so the user can copy it
+      function select() { getSelection().selectAllChildren(line); copy.textContent = "Selected"; }
+      if (!navigator.clipboard) return select();
+      navigator.clipboard.writeText(line.textContent).then(function () { copy.textContent = "Copied"; }, select);
+    });
+    update();
+  }
+</script>
+</body>
+</html>
