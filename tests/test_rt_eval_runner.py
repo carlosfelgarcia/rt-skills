@@ -26,7 +26,7 @@ FAKE_CLAUDE = textwrap.dedent('''\
         time.sleep(30)
     if "CRASH" in prompt:
         sys.exit(3)
-    with open(os.path.join(os.getcwd(), "args.json"), "w") as fh:
+    with open(os.path.join(os.getcwd(), "args-%d.json" % os.getpid()), "w") as fh:
         json.dump(args, fh)
     open(os.path.join(os.getcwd(), "made.txt"), "w").write("new file\\n")
     print(json.dumps({"type": "system", "subtype": "init"}))
@@ -51,6 +51,12 @@ def write(path, text):
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
+
+
+def session_args(facts):
+    """The arguments of each session of a run. A run's parts share one project."""
+    project = pathlib.Path(facts["sandbox"], "notes-app")
+    return [json.loads(path.read_text()) for path in project.glob("args-*.json")]
 
 
 class Repo(unittest.TestCase):
@@ -208,7 +214,7 @@ class Run(Repo):
             self.assertTrue(facts["subject_loaded"])
             self.assertEqual(facts["tool_calls"], 3)
             self.assertTrue(pathlib.Path(facts["sandbox"]).name.startswith("notes-app-"))
-            args = json.loads(pathlib.Path(facts["sandbox"], "notes-app", "args.json").read_text())
+            [args] = session_args(facts)
             self.assertEqual(args[args.index("--setting-sources") + 1], "project")
             plugin = args[args.index("--plugin-dir") + 1]
             notes = pathlib.Path(plugin, "skills", "greet", "notes.md").read_text()
@@ -226,11 +232,13 @@ class Run(Repo):
         self.assertIn("## Part 1", output)
         self.assertIn("## Part 2", output)
         facts = json.loads((folder / "facts.json").read_text())
-        args = json.loads(pathlib.Path(facts["sandbox"], "notes-app", "args.json").read_text())
-        self.assertEqual(args[args.index("--tools") + 1], "Read,Grep")
-        self.assertIn("You help.", args[args.index("--system-prompt") + 1])
-        self.assertNotIn("--plugin-dir", args)
-        self.assertNotIn("<plugin>", args[args.index("-p") + 1])
+        sessions = session_args(facts)
+        self.assertEqual(len(sessions), 2)
+        for args in sessions:
+            self.assertEqual(args[args.index("--tools") + 1], "Read,Grep")
+            self.assertIn("You help.", args[args.index("--system-prompt") + 1])
+            self.assertNotIn("--plugin-dir", args)
+            self.assertNotIn("<plugin>", args[args.index("-p") + 1])
         self.assertIsNone(facts["skill_invoked"])
 
     def test_timeout_and_crash_are_flagged(self):
