@@ -1,15 +1,15 @@
 ---
 name: rt-test-audit
-description: Audit the existing tests under a path, or the tests a branch adds or changes (`diff`), in a Swift app or pipeline package, removing the ones that cannot catch a defect or repeat proof another test gives, with the production code only they use. Add `campaign` to a path to account for every test.
+description: Audit the existing tests under a path, or the tests a branch adds or changes (`diff`), in a Swift app or pipeline package, removing the ones that cannot catch a defect or repeat proof another test gives, with the production code only they use. Add `campaign` to a path to account for every test, or `auto` to `diff` to edit without asking.
 disable-model-invocation: true
-argument-hint: "<path | diff> [stack] [campaign]"
+argument-hint: "<path | diff [auto]> [stack] [campaign]"
 ---
 
 # RT test audit
 
 A **test audit** removes or repairs existing tests that cannot catch a defect or that repeat proof another test already gives, and deletes the **test-only seams** they needed. Each **contract** has one **owner** and one **keeper**, the test that proves it. The audit edits in **batches**, one owner per batch and one commit per batch. Commits stay local; the user pushes.
 
-An audit returns a few certain candidates; a test you are unsure of stands. A **campaign** (the `campaign` argument) accounts for every test under the path instead. A **diff audit** (`diff` in place of the path) judges only the tests the branch's committed changes add or change, against proof anywhere in the repo.
+An audit returns a few certain candidates; a test you are unsure of stands. A **campaign** (the `campaign` argument) accounts for every test under the path instead. A **diff audit** (`diff` in place of the path) judges only the tests the branch's committed changes add or change, against proof anywhere in the repo. With `auto`, a second check replaces the user's approval.
 
 **The scope** is the test files under the path or, in a diff audit, the test files the diff touches.
 
@@ -17,7 +17,7 @@ An audit returns a few certain candidates; a test you are unsure of stands. A **
 
 ## 1. Resolve the scope
 
-The first argument is the path, or `diff` for a diff audit; a folder named `diff` is passed as `./diff`. After it, in any order: a stack (a folder name in `<review folder>/stacks/`) and the word `campaign`. Stop with one sentence when the path is missing or does not exist, another argument is neither, `diff` comes with `campaign`, `git status --porcelain` prints anything, or the current branch is the default branch.
+The first argument is the path, or `diff` for a diff audit; a folder named `diff` is passed as `./diff`. After it, in any order: a stack (a folder name in `<review folder>/stacks/`) and the word `campaign` or `auto`. Stop with one sentence when the path is missing or does not exist, another argument is none of these, `diff` comes with `campaign`, `auto` comes without `diff`, `git status --porcelain` prints anything, or the current branch is the default branch.
 
 Pick the stack as the `Stack` section of `<review folder>/target.md` says, with `git ls-files` as the list-files command. With none or several, stop, say which matched, and ask for the stack as an argument. Read `<review folder>/stacks/<stack>/stack.md`.
 
@@ -25,7 +25,7 @@ With `diff`, set `BASE=$(git merge-base <default> HEAD)`, with `<default>` as th
 
 Record `PRE_AUDIT=$(git rev-parse HEAD)` and make the run folder `/tmp/rt-test-audit/runs/<repo>-<branch>-<YYYYmmdd-HHMMSS>/` (`/` in the branch becomes `-`). It holds every file this run writes, so a long run can resume from it.
 
-With `campaign`, follow [`campaign.md`](campaign.md) now, in place of steps 2 to 5.
+With `campaign`, follow [`campaign.md`](campaign.md) now, in place of steps 2 to 5. With `auto`, read [`auto.md`](auto.md) now: it changes steps 3 to 6.
 
 **Done when** the scope, stack, mode, `PRE_AUDIT` and run folder are set, with `BASE` too in a diff audit.
 

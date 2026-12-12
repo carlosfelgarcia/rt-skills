@@ -1,21 +1,21 @@
 ---
 name: rt-comment-audit
-description: Audit the comments a branch's changes add or sit inside (`diff`), or every comment in the repo (`codebase`), and move what each one says into the code, an ADR or an issue.
+description: Audit the comments a branch's changes add or sit inside (`diff`), or every comment in the repo (`codebase`), and move what each one says into the code, an ADR or an issue. Add `auto` to `diff` to edit and commit without asking.
 disable-model-invocation: true
-argument-hint: "<diff | codebase> [stack]"
+argument-hint: "<diff [auto] | codebase> [stack]"
 ---
 
 # RT comment audit
 
 Code comments are banned (ADR 0013). A **comment audit** judges each comment as a **tautology**, **stale**, an **excuse** or a **decision record**, and moves what it says to a place that can be checked: the code's names, structure or tests, an ADR, or an issue. Then the comment goes.
 
-A **diff audit** (`diff`) covers the comments the branch's changes add or sit inside, committed or not, and commits nothing: the user commits the cleanup with their work. A **full audit** (`codebase`) covers every comment, batch by batch, one commit per batch.
+A **diff audit** (`diff`) covers the comments the branch's changes add or sit inside, committed or not, and commits nothing: the user commits the cleanup with their work. With `auto`, a second check replaces the user's approval, and the audit commits. A **full audit** (`codebase`) covers every comment, batch by batch, one commit per batch.
 
 `<skill>` below is this skill's base directory, `<review folder>` is `<skill>/../rt-code-review/`, and `<script>` is `python3 <skill>/comment_scan.py --root <repo root>`, followed by `--exclude <glob>` for each folder of vendored or generated code the repo commits, such as `Pods/*`, `Carthage/*` or `Vendor/*`.
 
 ## 1. Set up
 
-The arguments, in any order: `diff` or `codebase`, which is required, and an optional stack, a folder name in `<review folder>/stacks/`. Stop with one sentence that lists both modes and the stacks when the mode is missing or an argument is neither.
+The arguments, in any order: `diff` or `codebase`, which is required, `auto`, and an optional stack, a folder name in `<review folder>/stacks/`. Stop with one sentence that lists the modes and the stacks when the mode is missing, an argument is none of these, or `auto` comes with `codebase`. With `auto`, stop too when `git status --porcelain` prints anything or the current branch is the default branch.
 
 Pick the stack as the `Stack` section of `<review folder>/target.md` says, with `git ls-files` plus untracked files as the list-files command; with none or several, stop and ask for the stack as an argument. Read its `stack.md`. Record `PRE_AUDIT=$(git rev-parse HEAD)`, make the run folder `/tmp/rt-comment-audit/runs/<repo>-<YYYYmmdd-HHMMSS>/`, and write `<script> count` to `count-before.json` in it.
 
@@ -36,6 +36,8 @@ Run `<script> list --base BASE` into `<run folder>/comments.tsv`: each Swift and
 Read [`judging.md`](judging.md). Judge every row and write the judgements table it defines to `<run folder>/judgements.md`.
 
 **Done when** every row of `comments.tsv` has a category, an action and an evidence line.
+
+With `auto`, follow [`auto.md`](auto.md) now, in place of steps 4 and 5.
 
 ## 4. Ask
 

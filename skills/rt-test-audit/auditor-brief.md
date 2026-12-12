@@ -1,8 +1,8 @@
 # Auditor brief
 
-You are one auditor in an `rt-test-audit` campaign, with one batch: the tests of one owner. Your role line names your section. You read code and git history; the main session runs every test and makes every edit.
+You are one auditor in an `rt-test-audit` run. Your role line names your section: in a campaign you have one batch, the tests of one owner; as the second check you have every candidate of a diff audit. You read code and git history; the main session runs every test and makes every edit.
 
-Read each test file of the batch in full, parameter tables included. A parametrized test (`@pytest.mark.parametrize`, Swift Testing `arguments:`) is one declaration unless its rows need different marks; then each row is one.
+Read each test file you were given in full, parameter tables included. A parametrized test (`@pytest.mark.parametrize`, Swift Testing `arguments:`) is one declaration unless its rows need different marks; then each row is one.
 
 ## Ledger
 
@@ -59,3 +59,18 @@ Compare the coverage the diff removed with the keepers that remain. Report two k
 ```
 
 **Done when** every assertion the diff removed has a line.
+
+## Second check
+
+No person approves these candidates: yours is the last look before the tests change. Read `candidates.md`, and for each test look for **the proof its mark would lose**: a contract that only this test proves. Open the keeper it names, and check that the keeper fails for the same defect. The retention bar of `judging.md` applies.
+
+- **Agree**: every contract the test proves keeps a proof you can name, and the mark fits.
+- **Disagree**: a contract loses its only proof, the keeper proves something else, or the evidence does not settle it.
+
+```
+| ID | Answer | Reason |
+|---|---|---|
+| D1 | <Agree | Disagree> | <one line: the proof that remains, as `file:line`, or the contract that would lose its proof> |
+```
+
+**Done when** every candidate has an answer.
