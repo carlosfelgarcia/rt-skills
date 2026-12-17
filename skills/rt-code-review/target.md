@@ -22,6 +22,8 @@ An argument wins, recorded as `<stack> (argument)`. Otherwise check the `Markers
 
 ## Target block
 
-Mode, repo root, BASE, head (`HEAD_SHA`, `HEAD` or "working tree"), the PR number (PR mode), the diff, read-a-file, read-at-base (`git show <BASE>:<path>`), search and list-files commands, stack, stack settings, `git log --oneline BASE..<head>`, `git diff --stat`, and untracked files (Branch work).
+Mode, repo root, BASE, head (`HEAD_SHA`, `HEAD` or "working tree"), the PR number (PR mode), the PR URL, the diff, read-a-file, read-at-base (`git show <BASE>:<path>`), search and list-files commands, stack, stack settings, `git log --oneline BASE..<head>`, `git diff --stat`, and untracked files (Branch work).
 
-**Done when** every field is filled. Stop with one sentence when a command fails or the diff and untracked list are both empty.
+The PR URL is `url` in PR mode. In the other modes, it is what `gh pr view --json url --jq .url` prints for the current branch; leave the field out when that fails, because the branch has no PR.
+
+**Done when** every other field is filled. Stop with one sentence when any other command fails or the diff and untracked list are both empty.

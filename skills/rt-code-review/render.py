@@ -483,6 +483,9 @@ def render(run, out_dir):
     for key in ("Target", "Repo", "Branch", "Mode", "Stack", "Base", "Head", "Uncommitted"):
         if not meta.get(key):
             raise RenderError("meta.md has no '- %s:' line" % key)
+    pr = re.fullmatch(r"https://\S+/pull/(\d+)", meta.get("PR", ""))
+    if "PR" in meta and not pr:
+        raise RenderError("meta.md: '- PR:' is not a pull request URL; leave the line out when there is no PR")
     walkthrough, has_stack = meta.get("Walkthrough") == "yes", not re.match(r"none\b", meta["Stack"])
     out_dir.mkdir(parents=True, exist_ok=True)
     report, findings_md = out_dir.absolute() / (run.name + ".html"), out_dir.absolute() / (run.name + ".findings.md")
@@ -496,6 +499,7 @@ def render(run, out_dir):
     rev = '<span class="rev %s">%s</span>' % (LEVEL_CLASS[level], level) if level else ""
     values = {
         "KIND": "Walkthrough" if walkthrough else "Code review", "TARGET_TITLE": esc(meta["Target"]), "REPO": esc(meta["Repo"]), "MODE": esc(meta["Mode"]),
+        "PR": '<a href="%s">PR #%s</a> · ' % (esc(pr.group(0)), pr.group(1)) if pr else "",
         "STACK": esc(meta["Stack"]), "STACK_SETTINGS": esc(meta.get("Stack settings", "none")),
         "BASE": esc(meta["Base"]), "HEAD": esc(meta["Head"]), "DATE": date,
         "SUMMARY": summary_html(overview, entries, by_id), "CHANGES": changes_html(entries, others, by_id),

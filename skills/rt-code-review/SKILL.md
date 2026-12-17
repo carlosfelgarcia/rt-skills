@@ -60,7 +60,7 @@ A finding's **status** is its verdict, with its proof for Confirmed and Regraded
 
 In `/tmp/rt-code-review/runs/<repo>-<branch or prN>-<YYYYmmdd-HHMMSS>/` (`/` in the branch becomes `-`), write each file with one `Write`, agent text verbatim:
 
-- `meta.md`: `- Key: value` lines for `Target` (one line), `Repo` (folder name), `Branch` (PR mode: headRefName), `Mode`, `Stack` (as in the target block), `Stack settings` (one line), `Base`, `Head` (PR mode: HEAD_SHA), `Uncommitted` (`yes` when Branch work reviewed uncommitted or untracked files), `Coverage` (when the target block has it), and `Re-review: yes` in a re-review.
+- `meta.md`: `- Key: value` lines for `Target` (one line), `Repo` (folder name), `Branch` (PR mode: headRefName), `Mode`, `Stack` (as in the target block), `Stack settings` (one line), `Base`, `Head` (PR mode: HEAD_SHA), `PR` (the PR URL, when the target block has it), `Uncommitted` (`yes` when Branch work reviewed uncommitted or untracked files), `Coverage` (when the target block has it), and `Re-review: yes` in a re-review.
 - `summary.md`.
 - `findings.md`, when there are findings: per ID in order, `=== <ID> finding` and its block, `=== <ID> verdict` and its block (when the verifier returned one), `=== <ID> probe` and its result (Unproven only).
 - `fix-context.md`, in a re-review: every row `rt-fix-findings` passes.
