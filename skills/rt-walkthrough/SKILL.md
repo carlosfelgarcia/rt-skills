@@ -45,7 +45,8 @@ Several stacks matched: <names>. Pass one as an argument to get the reversibilit
 1. <change entry title>
 2. <change entry title>
 
+PR: [#<number>](<PR URL>)
 Walkthrough: [<page file name>](<page path>)
 ```
 
-Without a stack, the first line is `<target>` alone. Write the second line only when several stacks matched. List every change entry, in the summary's order.
+Without a stack, the first line is `<target>` alone. Write the second line only when several stacks matched, and the `PR` line only when the target block has a PR URL. List every change entry, in the summary's order.

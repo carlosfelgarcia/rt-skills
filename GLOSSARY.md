@@ -270,6 +270,16 @@ _Avoid_: verifier, second reviewer, approval
 The record an audit leaves when it runs without asking: each audit decision, and each item it left alone, with its ID. The wrap-up's report and every revert read it.
 _Avoid_: audit log, change log
 
+### Catch-up
+
+**Catch-up**:
+A short account of one piece of work the user left for a while: what it is, its standing, what is left and one next step. It changes nothing until the user agrees to that step.
+_Avoid_: status report, summary, resume
+
+**Standing**:
+Where a piece of work is when a catch-up looks at it: **Done** (its PR is merged and nothing is left over), **Drop** (it is no longer needed: its PR was closed, the problem is gone from the base branch, or someone else's PR covers it) or **Continue** (it is still needed, or work is left that neither its PR nor the base branch holds). In doubt, it is Continue.
+_Avoid_: verdict, conclusion, outcome, status
+
 ### Eval
 
 **Eval**:

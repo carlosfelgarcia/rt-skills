@@ -325,14 +325,14 @@ SUMMARY = ("### Overview\nThe composer saves drafts.\n\n### Change: Save the dra
 class RenderWalkthrough(unittest.TestCase):
     """A walkthrough: meta.md says so, so the page has the change summary and nothing that judges code."""
 
-    def walk(self, stack, summary=SUMMARY):
+    def walk(self, stack, summary=SUMMARY, extra=""):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
         run = self.tmp / "walk-run"
         run.mkdir()
         (run / "meta.md").write_text(
             "- Target: PR #7 (PR)\n- Repo: demo-app\n- Branch: feature/x\n- Mode: PR\n- Stack: %s\n"
-            "- Base: 3333333\n- Head: 4444444\n- Uncommitted: no\n- Walkthrough: yes\n" % stack)
+            "- Base: 3333333\n- Head: 4444444\n- Uncommitted: no\n- Walkthrough: yes\n%s" % (stack, extra))
         (run / "summary.md").write_text(summary)
         del render.warnings[:]
         report, findings_md, findings = render.render(run, self.tmp / "out")
@@ -351,6 +351,20 @@ class RenderWalkthrough(unittest.TestCase):
         self.assertNotIn('href="#architecture"', html)
         self.assertNotIn('id="architecture"', html)
         self.assertNotRegex(html, r"\{\{[A-Z_]+\}\}|<!-- (if|end) ")
+
+    def test_the_header_links_the_pr(self):
+        _, _, _, html = self.walk("none", extra="- PR: https://github.com/acme/demo-app/pull/7\n")
+        header = html[html.index('<header id="top">'):html.index("</header>")]
+        self.assertIn('<a href="https://github.com/acme/demo-app/pull/7">PR #7</a> · demo-app', header)
+
+    def test_without_a_pr_the_header_has_no_link(self):
+        _, _, _, html = self.walk("none")
+        self.assertNotIn("<a ", html[html.index('<header id="top">'):html.index("</header>")])
+
+    def test_a_pr_line_that_is_not_a_pull_request_url_is_an_error(self):
+        for value in ("none", "javascript:alert(1)/pull/7", "https://github.com/acme/demo-app/issues/7"):
+            with self.assertRaisesRegex(render.RenderError, "not a pull request URL"):
+                self.walk("none", extra="- PR: %s\n" % value)
 
     def test_without_a_stack_there_is_no_reversibility(self):
         _, _, _, html = self.walk("none")
