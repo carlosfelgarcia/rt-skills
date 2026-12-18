@@ -1,6 +1,6 @@
 # Auto
 
-With `auto`, a diff audit edits without asking, and commits (ADR 0021). It replaces steps 4 and 5 of [`SKILL.md`](SKILL.md) and adds to its step 6. `<decisions>` is `<skill>/../rt-chief-of-staff/decisions-file.md`: read it now. It defines the item IDs, the statuses, the second check and the shape of `decisions.md`.
+With `auto`, a diff audit edits without asking, and commits (ADR 0021). It replaces steps 4 and 5 of [`SKILL.md`](SKILL.md) and adds to its step 6. `<decisions>` is `<skill>/../rt-chief-of-staff/decisions-file.md`: read it now. It defines the item IDs, the statuses, the suggested answer, the second check and the shape of `decisions.md`.
 
 ## 1. Sort the rows
 
@@ -40,13 +40,13 @@ After the last move, run the tests as `edits.md` says. Where `edits.md` copies a
 
 Write `<run folder>/decisions.md` as `<decisions>` defines it.
 
-**Done when** every row of `judgements.md`, less the directives, has its item.
+**Done when** every row of `judgements.md`, less the directives, has its item, and every Needs you item its suggested answer.
 
 In the reply of step 6, the first line starts with `diff audit, auto`, the category table's `Kept` row adds `<n> need you`, and `Uncommitted` and `Next step` give way to:
 
 ```
 Needs you:
-- <ID> `<file:line>`: <its question>
+- <ID> `<file:line>`: <its question> Suggested: <its Suggest>, or No suggestion: <its Because>
 
 Decisions: <n> decided, <n> need you, <n> kept · <path of decisions.md>
 

@@ -19,10 +19,11 @@ RenderError, fields, split, esc, inline, md = (
 REQUIRED = ("Repo", "Branch", "Stack", "Start", "Head", "Threshold", "Findings", "Fixes", "Comment audit", "Test audit", "Tests")
 NEEDED_FIELDS = {"Decided": ("Title", "Did", "Why", "Where", "Commit", "Original"),
                  "Reverted": ("Title", "Did", "Why", "Where", "Commit", "Original", "Reverted"),
-                 "Needs you": ("Title", "Ask"), "Kept": ("Title", "Why")}
+                 "Needs you": ("Title", "Ask", "Suggest", "Because"), "Kept": ("Title", "Why")}
 RETURNS = (("comment-audit.md", "Comment audit"), ("test-audit.md", "Test audit"))
 LEVELS = ("Revert-safe", "Revert with cleanup", "One-way")
 FOLD_ABOVE = 5
+ASKED = ("Ask", "Suggest", "Because")
 
 
 def read(path, what):
@@ -163,10 +164,17 @@ def answered(answer):
         inline(answer.get("Answer")), inline(answer.get("Result")), "" if commit == "none" else " <code>%s</code>" % esc(commit))
 
 
+def suggestion(n, why=True):
+    """The suggested answer: the choice and its reason, or what only the user knows when there is none."""
+    if n["suggest"].strip().lower() == "none":
+        return "No suggestion: " + n["because"]
+    return "Suggested: %s." % n["suggest"].rstrip(".") + (" " + n["because"] if why else "")
+
+
 def need_card(n, answer):
-    return '<article class="card need%s" id="item-%s"><h3><span class="id">%s</span> %s %s</h3>%s<p class="ask">%s</p>%s%s</article>' % (
+    return '<article class="card need%s" id="item-%s"><h3><span class="id">%s</span> %s %s</h3>%s<p class="ask">%s</p><p class="suggest">%s</p>%s%s</article>' % (
         " done" if answer else "", n["id"], n["id"], inline(n["title"]), tag("answered" if answer else n["tag"]), md(n["why"]),
-        inline(n["ask"]), answered(answer) if answer else "", n["tech"])
+        inline(n["ask"]), inline(suggestion(n)), answered(answer) if answer else "", n["tech"])
 
 
 def decision_card(item):
@@ -246,13 +254,16 @@ def render(run, out_dir):
     questions, answers = blocks(run / "questions.md"), blocks(run / "answers.md")
 
     held = [d for d in findings if d["kind"] == "Held"]
-    unasked = [d for d in held if not questions.get(d["id"], {}).get("Ask")]
-    if unasked:
-        raise RenderError("questions.md has no Ask for:\n" + "\n".join("  %s %s (%s)" % (d["id"], d["title"], d["reason"]) for d in unasked))
-    needs = [dict(id=d["id"], title=d["title"], ask=questions[d["id"]]["Ask"], why=d["f"].get("What", ""), tech=finding_tech(d),
-                  tag="%d/10" % d["score"]) for d in held]
-    needs += [dict(id=i["id"], title=i["title"], ask=i["f"]["Ask"], why=i["f"].get("Why", ""), tech=item_tech(i),
-                   tag="comment" if i["id"][0] == "C" else "test") for i in comments + tests if i["status"] == "Needs you"]
+    gaps = [(d, [k for k in ASKED if not questions.get(d["id"], {}).get(k)]) for d in held]
+    gaps = [(d, gone) for d, gone in gaps if gone]
+    if gaps:
+        raise RenderError("questions.md lacks a question or suggested answer for:\n" + "\n".join(
+            "  %s %s (%s): no %s" % (d["id"], d["title"], d["reason"], ", ".join(gone)) for d, gone in gaps))
+    needs = [dict(id=d["id"], title=d["title"], why=d["f"].get("What", ""), tech=finding_tech(d), tag="%d/10" % d["score"],
+                  **{k.lower(): questions[d["id"]][k] for k in ASKED}) for d in held]
+    needs += [dict(id=i["id"], title=i["title"], why=i["f"].get("Why", ""), tech=item_tech(i),
+                   tag="comment" if i["id"][0] == "C" else "test", **{k.lower(): i["f"][k] for k in ASKED})
+              for i in comments + tests if i["status"] == "Needs you"]
     known = {n["id"] for n in needs}
     stray = sorted(set(answers) - known)
     if stray:
@@ -335,7 +346,7 @@ def main(argv):
     for name, big, small in r["cards"]:
         print("%s: %s%s" % (name, big, " · " + small if small else ""))
     for n in r["waiting"]:
-        print("needs: %s: %s. %s" % (n["id"], n["title"], " ".join(n["ask"].split())))
+        print("needs: %s: %s. %s %s" % (n["id"], n["title"], " ".join(n["ask"].split()), " ".join(suggestion(n, why=False).split())))
     for url, title in r["issues"]:
         print("issue: %s: %s" % (url, title))
     return 0

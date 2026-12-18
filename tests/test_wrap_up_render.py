@@ -12,6 +12,7 @@ spec = importlib.util.spec_from_file_location("wrap_up_render", HERE.parent / "s
 wrap_up = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(wrap_up)
 
+ASKED = "- **Suggest:** Leave it\n- **Because:** Nothing breaks today.\n"
 HEAD = "# Findings: demo\n\n- Repo: demo\n- Branch: feat/x\n- Report: /tmp/%s.html\n- Stack: swift-app\n- Reversibility: %s\n\n## Findings\n\n"
 
 
@@ -49,14 +50,15 @@ class WrapUp(unittest.TestCase):
                    + "## Fix context\n\n| Run | Finding | Outcome |\n|---|---|---|\n| 1 | Q1 | Fixed |\n")
         self.write("comments.md", "# Decisions: comment audit\n\n" + decided("C1")
                    + decided("C2", did="Filed an issue", Issue="https://github.com/o/r/issues/7", original="```not a fence```")
-                   + item("C3", "Needs you", Title="Order matters here", Ask="Does it still matter?")
+                   + item("C3", "Needs you", Title="Order matters here", Ask="Does it still matter?", Suggest="none",
+                          Because="Only you know if the old importer still runs.")
                    + item("C4", "Kept", Title="Host quirk", Why="No name can carry it."))
         self.write("tests.md", "# Decisions: test audit\n\n" + decided("D1"))
         self.meta = {"Repo": "demo", "Branch": "feat/x", "Stack": "swift-app", "Start": "1" * 40, "Head": "2" * 40, "Threshold": "4",
                      "Findings": "%s, %s" % (self.tmp / "one.findings.md", self.tmp / "two.findings.md"), "Fixes": "done",
                      "Comment audit": "done", "Test audit": "done", "Comment decisions": self.tmp / "comments.md",
                      "Test decisions": self.tmp / "tests.md", "Tests": "passed: swift test"}
-        (self.run_dir / "questions.md").write_text("### A1\n- **Ask:** Split it, or leave it?\n")
+        (self.run_dir / "questions.md").write_text("### A1\n- **Ask:** Split it, or leave it?\n" + ASKED)
 
     def write(self, name, text):
         (self.tmp / name).write_text(text)
@@ -91,7 +93,7 @@ class WrapUp(unittest.TestCase):
                    + "## Fix context\n\n| Run | Finding |\n|---|---|\n| 1 | Q1 |\n")
         with self.assertRaisesRegex(wrap_up.RenderError, r"Q1 Paywall still skips it"):
             self.render()
-        (self.run_dir / "questions.md").write_text("### A1\n- **Ask:** a\n\n### Q1\n- **Ask:** b\n")
+        (self.run_dir / "questions.md").write_text("### A1\n- **Ask:** a\n" + ASKED + "\n### Q1\n- **Ask:** b\n" + ASKED)
         self.render()
         self.assertIn('id="item-Q1"', self.section("needs"))
         self.assertNotIn('id="item-Q1"', self.section("fixed"))
@@ -101,7 +103,7 @@ class WrapUp(unittest.TestCase):
                 + finding("A1", "Smell a fix added", 7, origin="Added by a fix") + finding("A2", "Old", 9, origin="Before the fix run")
                 + "## Fix context\n\n| Run | Finding |\n|---|---|\n| 1 | Q9 |\n")
         self.write("two.findings.md", text)
-        (self.run_dir / "questions.md").write_text("### A1\n- **Ask:** a\n\n### 2.Q1\n- **Ask:** b\n")
+        (self.run_dir / "questions.md").write_text("### A1\n- **Ask:** a\n" + ASKED + "\n### 2.Q1\n- **Ask:** b\n" + ASKED)
         self.render()
         kinds = {d["id"]: d["kind"] for d in self.result["findings"]}
         self.assertEqual((kinds["2.Q1"], kinds["2.A1"], kinds["2.A2"]), ("Held", "Skipped", "Dismissed"))
@@ -119,6 +121,22 @@ class WrapUp(unittest.TestCase):
         (self.run_dir / "questions.md").unlink()
         with self.assertRaisesRegex(wrap_up.RenderError, "A1 Needs a redesign"):
             self.render()
+
+    def test_a_held_finding_with_no_suggested_answer_is_an_error(self):
+        (self.run_dir / "questions.md").write_text("### A1\n- **Ask:** Split it, or leave it?\n")
+        with self.assertRaisesRegex(wrap_up.RenderError, "A1 Needs a redesign .*: no Suggest, Because"):
+            self.render()
+
+    def test_an_audit_item_with_no_suggested_answer_is_an_error(self):
+        self.write("comments.md", item("C3", "Needs you", Title="t", Ask="Does it still matter?"))
+        with self.assertRaisesRegex(wrap_up.RenderError, "C3 has no Suggest, Because"):
+            self.render()
+
+    def test_each_card_that_needs_the_user_shows_its_suggested_answer(self):
+        self.render()
+        needs = self.section("needs")
+        self.assertIn('<p class="suggest">Suggested: Leave it. Nothing breaks today.</p>', needs)
+        self.assertIn('<p class="suggest">No suggestion: Only you know if the old importer still runs.</p>', needs)
 
     def test_headline(self):
         self.assertEqual(self.render()["headline"], "Ready to push after 2 answers from you")
@@ -171,7 +189,9 @@ class WrapUp(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(wrap_up.main(["render.py", str(self.run_dir), str(self.tmp / "out")]), 0)
-        self.assertIn("needs: A1: Needs a redesign. Split it, or leave it?\nneeds: C3: ", out.getvalue())
+        self.assertIn("needs: A1: Needs a redesign. Split it, or leave it? Suggested: Leave it.\n"
+                      "needs: C3: Order matters here. Does it still matter? No suggestion: Only you know if the old importer still runs.\n",
+                      out.getvalue())
         self.assertIn("issue: https://github.com/o/r/issues/7: Title of C2\n", out.getvalue())
         self.assertIn("Comment audit: 2 decided · 1 need you · 1 kept · 1 issue\n", out.getvalue())
 
