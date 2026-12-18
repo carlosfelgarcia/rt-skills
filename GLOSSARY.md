@@ -270,6 +270,10 @@ _Avoid_: verifier, second reviewer, approval
 The record an audit leaves when it runs without asking: each audit decision, and each item it left alone, with its ID. The wrap-up's report and every revert read it.
 _Avoid_: audit log, change log
 
+**Suggested answer**:
+The one choice a wrap-up would make for an item that needs the user, with one plain reason, written by whoever wrote the item's question. When the choice turns on something only the user knows, the item has no suggested answer and says what that is. The user accepts it or gives another answer; it is never applied on its own.
+_Avoid_: recommendation, default, proposal
+
 ### Catch-up
 
 **Catch-up**:

@@ -1,6 +1,6 @@
 # Auto
 
-With `auto`, a diff audit edits without asking (ADR 0021). It replaces step 4 of [`SKILL.md`](SKILL.md), and adds to steps 3, 5 and 6. `<decisions>` is `<skill>/../rt-chief-of-staff/decisions-file.md`: read it now. It defines the item IDs, the statuses, the second check and the shape of `decisions.md`.
+With `auto`, a diff audit edits without asking (ADR 0021). It replaces step 4 of [`SKILL.md`](SKILL.md), and adds to steps 3, 5 and 6. `<decisions>` is `<skill>/../rt-chief-of-staff/decisions-file.md`: read it now. It defines the item IDs, the statuses, the suggested answer, the second check and the shape of `decisions.md`.
 
 ## Step 3: candidates
 
@@ -18,7 +18,7 @@ The agreed batches are the approved ones. Every test of a **held** batch is **Ne
 
 Then write `<run folder>/decisions.md` as `<decisions>` defines it.
 
-**Done when** step 5 of `SKILL.md` is done, and every candidate and baseline failure has its item.
+**Done when** step 5 of `SKILL.md` is done, every candidate and baseline failure has its item, and every Needs you item its suggested answer.
 
 ## Step 6: report
 
@@ -26,7 +26,7 @@ The first line says `diff audit, auto`, `Defects` is left out, and `Next step` g
 
 ```
 Needs you:
-- <ID> `<file:line>` <test>: <its question>
+- <ID> `<file:line>` <test>: <its question> Suggested: <its Suggest>, or No suggestion: <its Because>
 
 Decisions: <n> decided, <n> need you, <n> kept · <path of decisions.md>
 

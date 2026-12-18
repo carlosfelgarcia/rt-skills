@@ -15,6 +15,8 @@ An audit that runs with `auto` writes `decisions.md` in its run folder. It holds
 - **Did:** <Decided only: Deleted | Moved into the code | Recorded in an ADR | Filed an issue | Rewrote | Merged into another test>
 - **Why:** <one or two plain sentences>
 - **Ask:** <Needs you only: the question the user must answer, with the choices>
+- **Suggest:** <Needs you only: the suggested answer, as below>
+- **Because:** <Needs you only: its reason, as below>
 - **Where:** `<path>:<line>`
 - **Commit:** <Decided only: short SHA, or none when the item changed no file>
 - **Issue:** <url, when one was filed>
@@ -27,7 +29,7 @@ An audit that runs with `auto` writes `decisions.md` in its run folder. It holds
 - **IDs.** `C1`, `C2`, … for comments, in the order of the judgements table; `D1`, `D2`, … for tests, in the order of `candidates.md`.
 - **Which items.** Every comment in the judgements table except a `keep: directive`, and every test in `candidates.md`. A baseline defect is an item too: **Needs you**.
 - **Lines.** `Where` is the item's place at PRE_AUDIT, before any edit.
-- **Plain words.** `Title`, `Why` and `Ask` are the **plain layer** of `<review folder>/plain-layer.md`: the reader knows the app but not its code.
+- **Plain words.** `Title`, `Why`, `Ask`, `Suggest` and `Because` are the **plain layer** of `<review folder>/plain-layer.md`: the reader knows the app but not its code.
 - **Fences.** When the original has a line of three backticks, fence it with four.
 
 ## Status
@@ -36,6 +38,17 @@ An audit that runs with `auto` writes `decisions.md` in its run folder. It holds
 - **Needs you**: the audit could not settle it, so the code stands as it was.
 - **Kept**: it stays for a reason that needs no answer, such as an exception.
 - **Reverted**: was Decided, and the user had it undone. Only a revert writes it, with a `- **Reverted:** <short SHA>` line.
+
+## Suggested answer
+
+Every item that needs the user, a held finding in `questions.md` or a Needs you item here, carries a **suggested answer** from whoever wrote its `Ask`: the one choice of the `Ask` you would make, so the user can take it with one word.
+
+- `Suggest` is that one choice, in a few words, such as `Leave it` or `Split the loader out`. `Because` is one plain sentence on why it beats the other choices.
+- When the choice turns on something only the user knows, such as a product intent or a deadline, `Suggest` is `none`, and `Because` names that fact.
+- Write it in the same pass as the `Ask`, from the item and the code it cites, read at HEAD. The item waits because the evidence ran out; the suggestion weighs the evidence there is, and digging further is the work of an answer.
+- When the second check disagreed, suggest the side with the stronger case.
+
+The suggestion stays a suggestion: the code stands as it was until the user answers.
 
 ## Second check
 

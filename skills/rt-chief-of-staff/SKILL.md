@@ -64,9 +64,9 @@ Then run the whole test suite at HEAD, with the command `Commands` in `<tests>/p
 
 ## 5. Report
 
-Complete the run folder as `run-folder.md` says, and run `python3 <skill>/render.py <run folder>`. On `error:`, fix the input it names and rerun. It names each finding that needs the user and has no question yet: write those in `questions.md`.
+Complete the run folder as `run-folder.md` says, and run `python3 <skill>/render.py <run folder>`. On `error:`, fix the input it names and rerun. It names each finding that needs the user and lacks its question or suggested answer: write both in `questions.md`, as `run-folder.md` says.
 
-**Done when** it exits 0.
+**Done when** it exits 0, so every item that needs the user has its question and its suggested answer.
 
 ## 6. Show and reply
 
@@ -78,18 +78,18 @@ Outside T3 (no `mcp__t3-code__` tools listed), open the report with `open` (Darw
 Fixes: <counts> · Comments: <counts> · Tests: <counts>
 
 Needs you:
-- <ID>: <title>. <question>
+- <ID>: <title>. <question> <suggested answer>
 
 Issues created:
 - <url>: <title>
 
 Report: [<report file name>](<report path>)
 
-To undo a decision, reply `revert <IDs>`. To answer an item, reply `<ID>: <your answer>`.
+To undo a decision, reply `revert <IDs>`. To take suggested answers, reply `accept <IDs>` or `accept all`. To answer an item, reply `<ID>: <your answer>`.
 ```
 
 **Done when** every item the script printed under `needs` is in the reply.
 
 ## After the report
 
-When the user reverts or answers items, follow [`after-report.md`](after-report.md).
+When the user reverts, accepts or answers items, follow [`after-report.md`](after-report.md).
