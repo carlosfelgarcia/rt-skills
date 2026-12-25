@@ -1,5 +1,7 @@
 # Score findings from 1 to 10, and skip low scores in fix runs
 
+Status: accepted. ADR 0023 sets the default threshold to 3 in the Simplicity lane.
+
 Three bands (Blocking, Should-fix, Nit) could not say "real, but not worth a commit". `rt-fix-findings` fixed every Confirmed (Proven) finding, so on the `WalkWithJesus` memory hand-off run, three of five commits fixed a test name, a doc comment and a helper. Each finding now gets a **score** from 1 to 10, set against fixed anchors in the reviewer brief, and the band comes from the score (8 to 10 Blocking, 4 to 7 Should-fix, 1 to 3 Nit). A fix run takes a **threshold** (`min=`, default 4) and skips findings below it.
 
 ## Consequences

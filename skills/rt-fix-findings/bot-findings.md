@@ -58,7 +58,7 @@ Bot findings have no origin, so the target block is not a re-review. A re-review
 
 ## Fix context rows (step 9)
 
-A bot finding that repeats an earlier one has the reason `Repeats <ID>`. With a findings file, also add a row for each of its findings: its `Outcome` line when it has one, else Dismissed with the verifier's reason when dismissed, Skipped when it scores below the threshold, and Held with `No fix run handled it` otherwise.
+A bot finding that repeats an earlier one has the reason `Repeats <ID>`. With a findings file, also add a row for each of its findings: its `Outcome` line when it has one, else Dismissed with the verifier's reason when dismissed, Skipped when it scores below its threshold, and Held with `No fix run handled it` otherwise.
 
 ## Summary (step 11)
 

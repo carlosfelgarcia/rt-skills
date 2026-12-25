@@ -108,6 +108,17 @@ class WrapUp(unittest.TestCase):
         kinds = {d["id"]: d["kind"] for d in self.result["findings"]}
         self.assertEqual((kinds["2.Q1"], kinds["2.A1"], kinds["2.A2"]), ("Held", "Skipped", "Dismissed"))
 
+    def test_the_default_threshold_is_3_for_simplicity_and_4_for_the_others(self):
+        self.write("one.findings.md", HEAD % ("one", "Revert-safe") + finding("S1", "Flatten it", 3) + finding("A1", "Odd name", 3))
+        (self.run_dir / "questions.md").write_text("### S1\n- **Ask:** a\n" + ASKED)
+        kinds = lambda: {d["id"]: d["kind"] for d in self.result["findings"]}
+        self.render(Findings=self.tmp / "one.findings.md", Threshold="default")
+        self.assertEqual(kinds(), {"S1": "Held", "A1": "Skipped"})
+        self.render(Threshold="4")
+        self.assertEqual(kinds(), {"S1": "Skipped", "A1": "Skipped"})
+        with self.assertRaisesRegex(wrap_up.RenderError, "Threshold is not a number or default"):
+            self.render(Threshold="4, simplicity 3")
+
     def test_the_verifiers_scenario_replaces_the_reviewers(self):
         self.write("one.findings.md", HEAD % ("one", "Revert-safe") + finding(
             "Q1", "T", 7, "Fixed aaaaaaa", extra="- **Scenario:** Ben buys Pro.\n- **Goes wrong:** Home opens.\n- **Once fixed:** Welcome opens."

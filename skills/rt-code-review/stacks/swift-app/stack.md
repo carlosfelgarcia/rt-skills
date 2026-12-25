@@ -4,7 +4,7 @@ A RationalBit Swift app or Swift package, built with Xcode or SwiftPM.
 
 ## Why the code never runs
 
-Do not run `swift build`, `swift test`, `xcodebuild`, a simulator or any script. A build takes minutes, needs a simulator, and three reviewers running at once fight over DerivedData and simulators. CI runs the tests. Two exceptions, both for the main session alone and one run at a time: `Fix checks` in `setup.md`, and `Coverage`, once per first review, before the Test reviewer starts (ADR 0018).
+Do not run `swift build`, `swift test`, `xcodebuild`, a simulator or any script. A build takes minutes, needs a simulator, and several reviewers running at once fight over DerivedData and simulators. CI runs the tests. Two exceptions, both for the main session alone and one run at a time: `Fix checks` in `setup.md`, and `Coverage`, once per first review, before the Test reviewer starts (ADR 0018).
 
 ## What the tooling already reports
 

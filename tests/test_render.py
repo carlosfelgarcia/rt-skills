@@ -83,6 +83,7 @@ class RenderFixture(unittest.TestCase):
                       '<li><a href="#other-changes">Other changes</a></li>', nav)
         self.assertIn('<a href="#architecture">Architecture <span class="count">1</span></a>', nav)
         self.assertIn('<a href="#qa">QA <span class="count">2</span></a>', nav)
+        self.assertIn('<a href="#simplicity">Simplicity <span class="count">0</span></a>', nav)
         self.assertIn('<div class="toolbar js-only">', self.html)
 
     def test_findings_link_to_the_entries_that_list_their_file(self):
@@ -227,6 +228,22 @@ class RenderReReview(unittest.TestCase):
         self.assertIsNone(by_id["Q1"]["origin"])
         self.assertNotIn("Re-review", text)
         self.assertNotIn("**Origin:**", text)
+
+    def test_a_simplicity_finding_has_its_own_section_and_shows_its_check(self):
+        simpler = finding("S1").replace("- **Why:** y.\n", "- **Why:** y.\n- **Checked:** `git grep strict` finds no caller.\n")
+        html, text, by_id = self.rerender([simpler, finding("Q1")], meta_extra="", context=None)
+        section = html[html.index('<section class="reviewer" id="simplicity">'):]
+        plain, code = section.split('<summary>Technical details</summary>')
+        self.assertIn('id="finding-S1"', plain)
+        self.assertNotIn("Checked", plain)
+        self.assertIn("<dt>Checked</dt><dd><code>git grep strict</code> finds no caller.</dd>", code)
+        self.assertIn('<a href="#simplicity">Simplicity</a></td><td>0</td><td>1</td><td>0</td><td>0</td>', html)
+        self.assertLess(text.index("### Q1"), text.index("### S1"))
+
+    def test_a_simplicity_fix_can_fail(self):
+        context = CONTEXT + "| 2 | S1 | — | `A.swift:1` | x. | Fixed | abc9999 |\n"
+        _, _, by_id = self.rerender([finding("S1", origin="Failed fix of 2 S1", at_base="Present")], context=context)
+        self.assertEqual(by_id["S1"]["origin"], "Failed fix of 2 S1")
 
     def test_the_earlier_findings_table_takes_its_columns_from_the_fix_context(self):
         html, _, _ = self.rerender([finding("Q1", at_base="Absent")])

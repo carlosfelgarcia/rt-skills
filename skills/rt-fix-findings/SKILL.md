@@ -13,7 +13,7 @@ The **review folder** is `<this skill's base directory>/../rt-code-review/`; in 
 
 ## 1. Resolve the source
 
-A first word that names a folder in `<review folder>/stacks/` is the stack. A next word `min=<n>` (1 to 10) is the threshold; another `min=` value stops the run. The default is 4, so Nits are skipped. The rest:
+A first word that names a folder in `<review folder>/stacks/` is the stack. A next word `min=<n>` (1 to 10) is the threshold; another `min=` value stops the run. With none, each finding has the default of its lane: 3 for a simplicity finding (an `S` ID), 4 for any other (ADR 0023). The rest:
 
 | The rest | Run |
 |---|---|
@@ -64,7 +64,7 @@ The first matching row gives the outcome; the score is the one after step 5.
 |---|---|
 | Not worth fixing, Refuted | **Dismissed** |
 | Origin Before the fix run | **Dismissed**: `Before the fix run` |
-| Any other, scored below the threshold | **Skipped**: `Score <n> below threshold <t>` |
+| Any other, scored below its threshold | **Skipped**: `Score <n> below threshold <t>` |
 | Origin Added by a fix, scored below its lane's gate | **Skipped**: `Score <n> below gate <g> for a finding a fix added` |
 | Origin Not settled | **Held**: `Origin not settled` |
 | Origin `Failed fix of` row R, where R's own `Origin` is a Failed fix | **Held**: `Fix failed twice` |
@@ -80,7 +80,7 @@ A finding with no origin, from a first review or a bot, skips the origin rows. A
 One finding at a time, highest score first, then by ID. A verifier's `Fix` replaces the reviewer's, and a ruling's `Fix` replaces both.
 
 1. Read the code at the head. When an earlier fix of this run already solved it, it is **Fixed** with that commit.
-2. Make the smallest change that solves it. When it needs more than the finding describes, such as a redesign, it is **Held** with that reason: `git restore .` and delete any file you created.
+2. Make the smallest change that solves it. A simplicity fix keeps the behavior of the code at the head, the earlier fixes of this run included. When it needs more than the finding describes, such as a redesign, it is **Held** with that reason: `git restore .` and delete any file you created.
 3. When the fix changes behavior and the repo already tests that module, add or update a test in the same commit. Set up no test infrastructure.
 4. Commit it alone, with the finding ID and title, in the repo's commit style.
 
@@ -111,7 +111,7 @@ With no commits since `PRE_FIX`, or a remaining failure of the fixes, skip the r
 Reply with only this, leaving out empty sections. Re-review IDs read `re-review Q1`. `<n>` counts the commits since `PRE_FIX`, and `clean` means the re-review has no finding that is not dismissed. When step 10 skipped the re-review, that line is `Re-review: skipped:` and why.
 
 ```
-<branch> · <report | bot> run · base <BASE> (<source>) · threshold <t>
+<branch> · <report | bot> run · base <BASE> (<source>) · threshold <the `min=` value, or "4, simplicity 3">
 
 Stopped: <only with a remaining failure of the fixes: the command and failure>
 
@@ -125,12 +125,12 @@ Checks:
 
 Re-review of <n> fix commits (<PRE_FIX short SHA>..<HEAD short SHA>): <clean | the rt-code-review counts table>. The rest of the branch was last read by <source report file name>.
 Added by a fix:
-- re-review <ID> [<score>/10, <reviewer>] `file:line`: <What>, for each finding with this origin scored at or above both the threshold and its lane's gate
+- re-review <ID> [<score>/10, <reviewer>] `file:line`: <What>, for each finding with this origin scored at or above both its threshold and its lane's gate
 Failed fix:
 - re-review <ID> [<score>/10, <reviewer>] `file:line`: <What> (of <Run> <Finding>; <"retry" | "held: failed twice">)
 Origin not settled (held):
 - re-review <ID> [<score>/10, <reviewer>] `file:line`: <What>
-Skipped below the threshold: <n>
+Skipped below their threshold: <n>
 
 Reversibility: <the less safe level of the source findings file's `Reversibility` and the re-review's; one line per trigger of the re-review; when the source is the less safe: "The source report says <level>; its report names the triggers.">
 
@@ -150,7 +150,7 @@ Next step: <one recommendation>
 **Done when** every finding is in the table, every check is under `Ran` or `Not run`, the re-review line names the commits it judged or why it was skipped, and the reply ends with exactly one next step, the first that applies:
 
 1. A failure of the fixes remains: repair it.
-2. The re-review has an Added by a fix finding scored at or above both the threshold and its lane's gate, or a first Failed fix at or above the threshold, and this run's `Run` is below 3: run `/rt-fix-findings <re-review report>`, with the same `min=`.
+2. The re-review has an Added by a fix finding scored at or above both its threshold and its lane's gate, or a first Failed fix at or above its threshold, and this run's `Run` is below 3: run `/rt-fix-findings <re-review report>`, with this run's `min=` when it had one.
 3. Such a finding remains and this run's `Run` is 3 or more: say the branch has had three fix runs, name the findings, and ask the user. A run they start by hand still works.
 4. No commits and no findings file: run `/rt-code-review`.
 5. Held or open findings, or manual checks: name them and ask the user.

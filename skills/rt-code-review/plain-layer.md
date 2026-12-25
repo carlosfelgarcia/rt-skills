@@ -1,6 +1,6 @@
 # Plain layer
 
-The **plain layer** is what a reader who knows the app, but has never opened its code, reads first: every title, the Overview, the reversibility lines, a change entry's `Why` and scenario, a finding's `What`, `Why` and scenario, and a verifier's `Reason`. The **technical part** sits under it, collapsed: the code views, `Where`, `Fix`, `Structure`, `Evidence` and every citation.
+The **plain layer** is what a reader who knows the app, but has never opened its code, reads first: every title, the Overview, the reversibility lines, a change entry's `Why` and scenario, a finding's `What`, `Why` and scenario, and a verifier's `Reason`. The **technical part** sits under it, collapsed: the code views, `Where`, `Fix`, `Checked`, `Structure`, `Evidence` and every citation.
 
 - **Tell what a person sees.** Write about screens, taps, messages, saved data and what the app does next, before how the code does it.
 - **Cite in the technical part.** File paths and line numbers go in `Where`, `Where in the code` or `Evidence`; the plain layer names the behavior, and the technical part says where it lives.

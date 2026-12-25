@@ -1,6 +1,6 @@
 # Panel
 
-A **panel** is one review by two **panelists** of different model families: the **lead**, always Opus, and the other panelist. Each panelist runs the three lane reviewers, each finding goes to a verifier on the panelist that did not find it, and the lead rules on each **dispute** of its own findings (ADR 0015). The panel replaces steps 2 and 3 of [`SKILL.md`](SKILL.md) and adds to its steps 4 and 5. Start each step only when the one before is done.
+A **panel** is one review by two **panelists** of different model families: the **lead**, always Opus, and the other panelist. Each panelist runs the lane reviewers, each finding goes to a verifier on the panelist that did not find it, and the lead rules on each **dispute** of its own findings (ADR 0015). The panel replaces steps 2 and 3 of [`SKILL.md`](SKILL.md) and adds to its steps 4 and 5. Start each step only when the one before is done.
 
 ## Agents
 
@@ -27,7 +27,7 @@ The panelists' names are `Opus` and the other panelist's model, such as `grok-4.
 
 ## 2. Review
 
-The Architecture and Test reviewers and the QA reviewers (one per QA shard, as step 2 of `SKILL.md` says) as lead agents, the same reviewers as delegated agents, and the change summariser as a lead agent. Make the coverage report once, as step 2 of `SKILL.md` says, and start both panelists' Test reviewers after it with the same `Coverage:` line. When a delegated reviewer other than a follow-up fails, stop and say: "The <model> <lane> reviewer failed, so the panel stopped." Half a panel looks like a whole one in the report.
+The Architecture, Test and Simplicity reviewers and the QA reviewers (one per QA shard, as step 2 of `SKILL.md` says) as lead agents, the same reviewers as delegated agents, and the change summariser as a lead agent. Make the coverage report once, as step 2 of `SKILL.md` says, and start both panelists' Test reviewers after it with the same `Coverage:` line. When a delegated reviewer other than a follow-up fails, stop and say: "The <model> <lane> reviewer failed, so the panel stopped." Half a panel looks like a whole one in the report.
 
 Check each panelist's await tables on their own, as step 2 of `SKILL.md` says. A follow-up QA reviewer runs on the panelist that missed the functions, and its findings are that panelist's.
 
