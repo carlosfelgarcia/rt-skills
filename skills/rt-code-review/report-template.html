@@ -201,6 +201,7 @@
     <li><a href="#architecture">Architecture <span class="count">{{ARCHITECTURE_SHOWN}}</span></a></li>
     <li><a href="#tests">Tests <span class="count">{{TESTS_SHOWN}}</span></a></li>
     <li><a href="#qa">QA <span class="count">{{QA_SHOWN}}</span></a></li>
+    <li><a href="#simplicity">Simplicity <span class="count">{{SIMPLICITY_SHOWN}}</span></a></li>
   </ol>
   <!-- end review -->
 </nav>
@@ -217,6 +218,7 @@
     <tr><td><a href="#architecture">Architecture</a></td><td>{{ARCHITECTURE_BLOCKING}}</td><td>{{ARCHITECTURE_SHOULD_FIX}}</td><td>{{ARCHITECTURE_NIT}}</td><td>{{ARCHITECTURE_DISMISSED}}</td></tr>
     <tr><td><a href="#tests">Tests</a></td><td>{{TESTS_BLOCKING}}</td><td>{{TESTS_SHOULD_FIX}}</td><td>{{TESTS_NIT}}</td><td>{{TESTS_DISMISSED}}</td></tr>
     <tr><td><a href="#qa">QA</a></td><td>{{QA_BLOCKING}}</td><td>{{QA_SHOULD_FIX}}</td><td>{{QA_NIT}}</td><td>{{QA_DISMISSED}}</td></tr>
+    <tr><td><a href="#simplicity">Simplicity</a></td><td>{{SIMPLICITY_BLOCKING}}</td><td>{{SIMPLICITY_SHOULD_FIX}}</td><td>{{SIMPLICITY_NIT}}</td><td>{{SIMPLICITY_DISMISSED}}</td></tr>
   </table>
   <!-- end review -->
 </header>
@@ -252,6 +254,11 @@
 <section class="reviewer" id="qa">
   <h2>QA reviewer</h2>
   {{FINDINGS_QA}}
+</section>
+
+<section class="reviewer" id="simplicity">
+  <h2>Simplicity reviewer</h2>
+  {{FINDINGS_SIMPLICITY}}
 </section>
 
 {{EARLIER}}

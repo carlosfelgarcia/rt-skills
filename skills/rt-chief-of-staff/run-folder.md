@@ -10,7 +10,7 @@ What [`render.py`](render.py) reads. Every file is in the wrap-up's run folder.
 |---|---|
 | `Repo`, `Branch`, `Stack` | as in the findings file |
 | `Start`, `Head` | the commit before step 2, and the last commit |
-| `Threshold` | the `min=` value, or 4 |
+| `Threshold` | the `min=` value, or `default` when the user gave none |
 | `Findings` | the path of each findings file, oldest first, with `, ` between them: the review's, then each re-review's |
 | `Fixes` | `done`, `skipped: <reason>` or `stopped: <reason>` |
 | `Comment audit`, `Test audit` | `done`, `nothing to audit`, `stopped: <reason>` or `not run` |

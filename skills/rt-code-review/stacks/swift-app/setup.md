@@ -16,6 +16,7 @@ The skill reads these at the head with the read-a-file command, from `Package.sw
 | Strict concurrency | `StrictConcurrency` feature flag | `SWIFT_STRICT_CONCURRENCY` |
 | Default isolation | `.defaultIsolation(...)` | `SWIFT_DEFAULT_ACTOR_ISOLATION` |
 | Upcoming features | `.enableUpcomingFeature(...)` | `SWIFT_UPCOMING_FEATURE_*` |
+| Deployment target | `platforms` | `*_DEPLOYMENT_TARGET` |
 
 Write `unknown` for a setting you cannot find; `// swift-tools-version:` is not a reliable proxy for the language mode. Where targets differ, list each target's values. When neither file is in the repo, as when the user passed `swift-app` as an argument, write `none`.
 

@@ -16,6 +16,14 @@ _Avoid_: coverage reviewer
 The code reviewer that judges whether the production code in a change works.
 _Avoid_: Q&A reviewer, quality reviewer
 
+**Simplicity reviewer**:
+The code reviewer that finds production code in a change that can be made simpler.
+_Avoid_: cleanup reviewer, refactoring reviewer
+
+**Simpler**:
+Leaving a reader fewer things to keep in mind, with the same behavior for every caller. Fewer lines alone do not make code simpler.
+_Avoid_: shorter, cleaner, more elegant
+
 **QA shard**:
 The part of a large change's production files that one QA reviewer judges, with the files of one type kept together. A re-review, or a change at or below the shard size, has one QA reviewer and no shards.
 _Avoid_: batch, group, slice
@@ -49,7 +57,7 @@ A short story that shows one change entry or one finding through the steps a per
 _Avoid_: example, story, use case, repro
 
 **Stack**:
-The kind of codebase a target belongs to, such as a Swift app or a pipeline package. It picks the rule sets the three reviewers apply.
+The kind of codebase a target belongs to, such as a Swift app or a pipeline package. It picks the rule sets the reviewers apply.
 _Avoid_: language, platform, profile
 
 **Change summariser**:
@@ -125,7 +133,7 @@ A finding that a fix run leaves unfixed because its score is below the threshold
 _Avoid_: ignored finding, held finding
 
 **Threshold**:
-The lowest score a fix run fixes, from 1 to 10; 4 when the user sets none, so Nits are skipped.
+The lowest score a fix run fixes, from 1 to 10. When the user sets none, it is 3 for the Simplicity reviewer's findings and 4 for all others.
 _Avoid_: cutoff, minimum severity
 
 **Open finding**:
@@ -151,7 +159,7 @@ The band for scores 4 to 7: a finding that works today but costs time later, suc
 _Avoid_: major, warning
 
 **Nit**:
-The band for scores 1 to 3: a finding about taste, or a wrong comment or name with no effect on behavior.
+The band for scores 1 to 3: a finding about taste, a small local simplification, or a wrong comment or name with no effect on behavior.
 _Avoid_: minor, suggestion
 
 ### Panel

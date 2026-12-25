@@ -15,6 +15,7 @@
   - Strict concurrency: no `StrictConcurrency` flag; language mode 6 makes it complete
   - Default isolation: nonisolated (`.defaultIsolation(nil)` on `JotterSync`)
   - Upcoming features: none
+  - Deployment target: iOS 18, macOS 15 (`platforms`)
 - Commit list (`git log --oneline BASE..HEAD`): f5fc15e Add SyncCoordinator: outbox upload, paged pull and attachment upload
 - Diff stat: Sources/JotterSync/SyncCoordinator.swift (+349), Sources/JotterSync/SyncModels.swift (+80), Sources/JotterSync/SyncServices.swift (+16), Tests/JotterSyncTests/SyncCoordinatorTests.swift (+224); 4 files changed, 669 insertions(+)
 

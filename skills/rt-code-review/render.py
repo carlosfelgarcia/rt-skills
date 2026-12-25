@@ -15,7 +15,8 @@ import re
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
-LANES = {"A": "ARCHITECTURE", "T": "TESTS", "Q": "QA"}
+LANES = {"A": "ARCHITECTURE", "T": "TESTS", "Q": "QA", "S": "SIMPLICITY"}
+LETTERS = "".join(LANES)
 VERDICTS = ("Confirmed", "Regraded", "Not worth fixing", "Refuted", "Unproven")
 DISMISSED = ("Not worth fixing", "Refuted")
 LEVELS = {"revert-safe": "Revert-safe", "revert with cleanup": "Revert with cleanup", "one-way": "One-way"}
@@ -189,7 +190,7 @@ def origin_of(proposed, at_base, rows):
         return "Not settled"
     if answer.group(1).lower() == "absent":
         return "Added by a fix"
-    named = re.search(r"Failed fix of\W*(\d+) ([ATQB]\d+)", proposed or "")
+    named = re.search(r"Failed fix of\W*(\d+) ([%sB]\d+)" % LETTERS, proposed or "")
     row = next((r for r in rows if named and (r.get("Run"), r.get("Finding")) == named.groups()
                 and r.get("Outcome") == "Fixed"), None)
     return "Failed fix of %s %s" % named.groups() if row else BEFORE
@@ -208,7 +209,7 @@ def judge(fid, parts, rows=None):
              reviewer_score=score, score=score, fix=f.get("Fix", ""), scenario=scenario(f, "Goes wrong", "Once fixed"),
              tags=tags, verification="", evidence="", dismissed=False,
              origin=None, found_by=panel.get("Found by"), verified_by=panel.get("Verified by"),
-             related=re.findall(r"[ATQ]\d+", panel.get("Related", "")))
+             related=re.findall(r"[%s]\d+" % LETTERS, panel.get("Related", "")))
 
     ruled = bool(parts.get("ruling"))
     _, v = fields(parts.get("ruling" if ruled else "verdict"))
@@ -286,6 +287,7 @@ def card(d, entries=()):
     rows += [("Verification", d["verification"])] if d["verification"] else []
     code = [("Where", md(f["Where"], block=False))] if f.get("Where") else []
     code += [("Fix", md(d["fix"], diagrams=False, block=False))] if d["fix"] else []
+    code += [("Checked", md(f["Checked"], diagrams=False, block=False))] if f.get("Checked") else []
     code += [("Structure", md(f["Structure"], block=False))] if f.get("Structure") and not diagram else []
     code += [("Evidence", d["evidence"])] if d["evidence"] else []
     dl = lambda pairs: "<dl>%s</dl>" % "".join("<dt>%s</dt><dd>%s</dd>" % row for row in pairs) if pairs else ""
@@ -301,7 +303,7 @@ def card(d, entries=()):
 def load_findings(run, rows=None):
     parts = {}
     for m, body in split((run / "findings.md").read_text() if (run / "findings.md").exists() else "",
-                         r"=== ([ATQ]\d+) (finding|verdict|probe|panel|ruling)\s*$"):
+                         r"=== ([%s]\d+) (finding|verdict|probe|panel|ruling)\s*$" % LETTERS):
         if m:
             parts.setdefault(m.group(1), {})[m.group(2)] = body
     for fid, p in parts.items():
@@ -391,7 +393,7 @@ def link_findings(entries, findings):
     for e in entries:
         mine = [d for d in findings if not d["dismissed"]
                 and any(same_file(w, f) for w in paths(d["f"].get("Where")) for f in e["files"])]
-        e["finding_ids"] = [d["id"] for d in sorted(mine, key=lambda d: (-d["score"], "ATQ".index(d["id"][0]), d["num"]))]
+        e["finding_ids"] = [d["id"] for d in sorted(mine, key=lambda d: (-d["score"], LETTERS.index(d["id"][0]), d["num"]))]
 
 
 def plural(n, word):
@@ -463,7 +465,7 @@ def findings_file(meta, findings, report, level, run):
     out += ["- Re-review: yes"] if meta.get("Re-review") == "yes" else []
     out += ["- Panel: " + meta["Panel"]] if meta.get("Panel") else []
     out += ["", "## Findings", ""] + ([] if findings else ["No findings.", ""])
-    for d in sorted(findings, key=lambda d: ("ATQ".index(d["id"][0]), d["num"])):
+    for d in sorted(findings, key=lambda d: (LETTERS.index(d["id"][0]), d["num"])):
         p = d["parts"]
         out += ["### " + d["id"], "- **Status:** " + d["status"], "- **Score:** %d (%s)" % (d["score"], band(d["score"]))] + (
                 ["- **Origin:** " + d["origin"]] if d["origin"] else []) + (

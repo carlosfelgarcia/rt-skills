@@ -1,13 +1,13 @@
 ---
 name: rt-code-review
-description: Review a change in a Swift app or pipeline package with three reviewers and a verifier per finding, then open an HTML report that shows every change before and after. Add `panel` to review with two model families that verify each other.
+description: Review a change in a Swift app or pipeline package with four reviewers and a verifier per finding, then open an HTML report that shows every change before and after. Add `panel` to review with two model families that verify each other.
 disable-model-invocation: true
 argument-hint: "[PR number | ref] [stack] [panel[=<provider>/<model>]]"
 ---
 
 # RT code review
 
-Three reviewers judge one **target** in parallel, one lane each, using the rule sets of its **stack** (a folder in [`stacks/`](stacks/)). Alongside them, a change summariser writes the **change summary**: a **change entry** for each behavior change, before and after. A **verifier** then checks every finding and its **score**. Each entry and finding opens with a **plain layer** and a **scenario**, for a reader who knows the app but not its code ([`plain-layer.md`](plain-layer.md), ADR 0019). `<skill>` below means this skill's base directory.
+Four reviewers judge one **target** in parallel, one lane each (Architecture, Test, QA and Simplicity), using the rule sets of its **stack** (a folder in [`stacks/`](stacks/)). Alongside them, a change summariser writes the **change summary**: a **change entry** for each behavior change, before and after. A **verifier** then checks every finding and its **score**. Each entry and finding opens with a **plain layer** and a **scenario**, for a reader who knows the app but not its code ([`plain-layer.md`](plain-layer.md), ADR 0019). `<skill>` below means this skill's base directory.
 
 ## 1. Resolve the target
 
@@ -23,14 +23,14 @@ One `Agent` call each, in waves as step 3 defines, no model override, or `model:
 
 | Agent (`subagent_type`) | Role line: "You are the <role>. Read …, then follow them." | Returns |
 |---|---|---|
-| Architecture, Test and QA reviewer (`rt-skills:rt-reviewer`) | `<skill>/reviewer-brief.md`, `<skill>/score.md`, `<skill>/plain-layer.md`, `<skill>/stacks/<stack>/stack.md`, and the lane's rule files `<skill>/rules/<lane>.md` and `<skill>/stacks/<stack>/<lane>.md`, `<lane>` being `architecture`, `test` or `qa` | `findings`; for the QA reviewer of a first review, `findings and await tables` |
+| Architecture, Test, QA and Simplicity reviewer (`rt-skills:rt-reviewer`) | `<skill>/reviewer-brief.md`, `<skill>/score.md`, `<skill>/plain-layer.md`, `<skill>/stacks/<stack>/stack.md`, and the lane's rule files `<skill>/rules/<lane>.md` and `<skill>/stacks/<stack>/<lane>.md`, `<lane>` being `architecture`, `test`, `qa` or `simplicity` | `findings`; for the QA reviewer of a first review, `findings and await tables` |
 | Change summariser (`rt-skills:rt-change-summariser`) | `<skill>/change-summariser.md`, `<skill>/plain-layer.md` and `<skill>/stacks/<stack>/reversibility.md` | the change summary |
 
 **QA shards.** In a first review, count the added lines in **production files**: every changed file except tests and generated files. When the count is above the shard size, 600 added lines (a starting point to tune), split the production files into **QA shards**, and start one QA reviewer per shard. Take the files in path order, one type's files at a time, and start a new shard when the next type would take the current one above the shard size. All the files that declare or extend one type go in the same shard: find them with the target block's search command, such as `(class|struct|actor|enum|protocol) <Type>\b` and `extension <Type>\b`. A type above the shard size gets a shard to itself. Each shard's prompt adds, before the return line: "Your files: <list>. Report findings and await tables only for these files. Each `Where` is a line in them: for an issue in another file, such as a broken caller, it is the changed line in your files that causes it. An issue caused only by changes in other files belongs to the shard that holds them: leave it out."
 
 **Coverage.** In a first review whose stack's `setup.md` has a `Coverage` section, start the other agents first, follow that section while they work, and then start the Test reviewer, with the `Coverage:` line that the section adds to the target block.
 
-In a re-review, `rt-fix-findings` passes a **fix context**. Add its header and the rows of its highest `Run` to each reviewer's prompt before the return line.
+In a re-review, `rt-fix-findings` passes a **fix context**. Add its header and the rows of its highest `Run` to each reviewer's prompt before the return line. Start the Simplicity reviewer only when one of those rows is Fixed and has an `S` ID, or a `B` ID and a `What` that asks for simpler code (ADR 0023).
 
 **Await tables.** In a first review, cut the `## Await tables` section off each QA reviewer's return and keep it for step 4; the rest is its findings. Compare the functions that the sections of all QA reviewers name with the `async` functions that have a body and are declared on the diff's added lines in production files (in Branch work, every line of an untracked file is added). Protocol requirements have no body. This check is a floor: a reviewer also tables functions whose body changed. For the ones not named, start one **follow-up** QA reviewer, once, with "Return await tables for these functions: <list>, and the findings in them." before the return line. A function still not named when it has returned or failed is **missing**.
 
@@ -38,7 +38,7 @@ In a re-review, `rt-fix-findings` passes a **fix context**. Add its header and t
 
 ## 3. Verify findings
 
-Give each finding its **finding ID**: `A`, `T` or `Q` for the lane, then 1, 2, … in the reviewer's order. The QA lane numbers on across its reviewers: the shards in the order of the shard list, then the follow-up. Skip to step 4 when there are none.
+Give each finding its **finding ID**: `A`, `T`, `Q` or `S` for the lane, then 1, 2, … in the reviewer's order. The QA lane numbers on across its reviewers: the shards in the order of the shard list, then the follow-up. Skip to step 4 when there are none.
 
 Start one `rt-skills:rt-verifier` per finding, with the model override of step 2, in **waves**: a wave is one message that starts at most 20 agents, and the next wave starts when every agent of the one before has returned. Prompt: the target block; "You are the verifier. Read `<skill>/verifier-brief.md`, `<skill>/score.md`, `<skill>/plain-layer.md` and `<skill>/stacks/<stack>/stack.md`, then follow them."; the finding's block exactly as returned, less its `Origin` line; "Return your verdict in the shape the brief defines, and nothing else." Never add a fix context.
 
@@ -82,6 +82,7 @@ Outside T3 (no `mcp__t3-code__` tools listed), open the report with `open` (Darw
 | Architecture | n | n | n | n |
 | Tests | n | n | n | n |
 | QA | n | n | n | n |
+| Simplicity | n | n | n | n |
 
 Await tables missing: <only when any: the missing functions, as `file:function`>
 Coverage: <only when the target block has it: its value>

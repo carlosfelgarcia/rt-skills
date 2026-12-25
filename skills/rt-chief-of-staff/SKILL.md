@@ -39,7 +39,7 @@ A step **died** when the call failed, or its return is neither the skill's final
 
 Skip this step, with the reason, when every finding in the findings file is dismissed or has an `Outcome`, or there are none.
 
-Otherwise run a step in `<fix>` with `<stack> min=<threshold> <findings file>`. Then read its reply:
+Otherwise run a step in `<fix>` with `<stack> <findings file>`, and `min=<n>` after the stack when the user gave one. Then read its reply:
 
 - A `Stopped:` line (the fixes left a failing check), or a stop sentence: set `Stopped` to it, and go to step 5.
 - A re-review: add its findings file to `Findings`.

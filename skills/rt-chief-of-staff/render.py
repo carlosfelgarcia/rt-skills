@@ -23,6 +23,7 @@ NEEDED_FIELDS = {"Decided": ("Title", "Did", "Why", "Where", "Commit", "Original
 RETURNS = (("comment-audit.md", "Comment audit"), ("test-audit.md", "Test audit"))
 LEVELS = ("Revert-safe", "Revert with cleanup", "One-way")
 FOLD_ABOVE = 5
+DEFAULT_THRESHOLDS = {"S": 3}
 ASKED = ("Ask", "Suggest", "Because")
 
 
@@ -53,7 +54,7 @@ def load_findings_file(path, place):
     settings = dict(re.findall(r"(?m)^- ([^:*]+):\s*(.*)$", sections.get("", "")))
     earlier = [int(n) for n in re.findall(r"(?m)^\|\s*(\d+)\s*\|", sections.get("Fix context", ""))]
     run, found = 1 + max(earlier or [0]), []
-    for m, body in split(sections.get("Findings", ""), r"### ([ATQ]\d+)\s*$"):
+    for m, body in split(sections.get("Findings", ""), r"### ([%s]\d+)\s*$" % review.LETTERS):
         if not m:
             continue
         parts = split(body, r"### (.+?)\s*$")
@@ -69,10 +70,13 @@ def load_findings_file(path, place):
 
 
 def classify(d, threshold):
-    """Set a finding's kind, reason and commits from its Outcome, or as an open finding when no fix run handled it."""
+    """Set a finding's kind, reason and commits from its Outcome, or as an open finding when no fix run handled it.
+    A threshold of None is the default of the finding's lane (ADR 0023)."""
     m = re.match(r"(Fixed|Dismissed|Held|Skipped)\b[\s:]*(.*)", d["outcome"], re.S)
     if d["outcome"] and not m:
         raise RenderError("%s: its Outcome is not Fixed, Dismissed, Held or Skipped: %s" % (d["id"], d["outcome"]))
+    if threshold is None:
+        threshold = DEFAULT_THRESHOLDS.get(d["lane"], 4)
     gate = (7 if d["lane"] == "Q" else 8) if d["origin"] == "Added by a fix" else 0
     if m:
         kind, reason = m.group(1), m.group(2).strip()
@@ -92,7 +96,7 @@ def collect(files, threshold):
     for found in files:
         for d in found:
             classify(d, threshold)
-            named = re.match(r"Failed fix of (\d+) ([ATQ]\d+)", d["origin"])
+            named = re.match(r"Failed fix of (\d+) ([%s]\d+)" % review.LETTERS, d["origin"])
             root = by_key.get((int(named.group(1)), named.group(2))) if named else None
             if root and d["kind"] != "Dismissed":
                 root.update(kind=d["kind"], reason=d["reason"], run=d["run"], score=d["score"], commits=root["commits"] + d["commits"])
@@ -238,8 +242,8 @@ def render(run, out_dir):
     gone = [k for k in REQUIRED if not meta.get(k)]
     if gone:
         raise RenderError("meta.md has no line for: " + ", ".join(gone))
-    if not re.match(r"\d+$", meta["Threshold"]):
-        raise RenderError("meta.md: Threshold is not a number")
+    if not re.fullmatch(r"\d+|default", meta["Threshold"]):
+        raise RenderError("meta.md: Threshold is not a number or default")
     if not re.match(r"(passed|failed|not run)\b", meta["Tests"]):
         raise RenderError("meta.md: Tests starts with passed, failed or not run")
     for audit, key in (("Comment audit", "Comment decisions"), ("Test audit", "Test decisions")):
@@ -247,7 +251,7 @@ def render(run, out_dir):
             raise RenderError("meta.md: %s is done, but there is no %s line" % (audit, key))
 
     loaded = [load_findings_file(p.strip(), n + 1) for n, p in enumerate(meta["Findings"].split(","))]
-    findings = collect([found for _, found in loaded], int(meta["Threshold"]))
+    findings = collect([found for _, found in loaded], None if meta["Threshold"] == "default" else int(meta["Threshold"]))
     findings.sort(key=lambda d: -d["score"])
     comments = load_decisions(meta["Comment decisions"], "C") if meta.get("Comment decisions") else []
     tests = load_decisions(meta["Test decisions"], "D") if meta.get("Test decisions") else []
