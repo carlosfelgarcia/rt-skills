@@ -331,7 +331,7 @@ The same request as a case's slash command, in the words of a user who doesn't h
 _Avoid_: second prompt, baseline prompt, fallback prompt
 
 **Stand-in**:
-A case's own version of a command, such as `gh`, that a run finds before the real one, so that the run can't publish anything or read the real tracker.
+A case's own version of a command, such as `gh`, that a run finds before the real one, to keep the run from publishing anything or reading the real tracker.
 _Avoid_: mock, stub, fake, shim
 
 **Answer key**:

@@ -80,6 +80,7 @@ class Repo(unittest.TestCase):
         sh(self.repo, "git", "init", "-q", "-b", "main")
         sh(self.repo, "git", "add", "-A")
         sh(self.repo, "git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init")
+        self.made_sandboxes = set()
         self.run_dir = self.tmp / "run"
         self.run_dir.mkdir()
         self.claude = self.tmp / "fake-claude"
@@ -87,7 +88,7 @@ class Repo(unittest.TestCase):
         self.claude.chmod(self.claude.stat().st_mode | stat.S_IEXEC)
 
     def tearDown(self):
-        for sandbox in self.sandboxes():
+        for sandbox in self.made_sandboxes.union(self.sandboxes()):
             shutil.rmtree(sandbox, ignore_errors=True)
         shutil.rmtree(self.tmp)
 
@@ -107,6 +108,7 @@ class Repo(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = runner.main([str(arg) for arg in args])
         self.last_code, self.last_error = code, err.getvalue()
+        self.made_sandboxes.update(self.sandboxes())
         return out.getvalue()
 
     def case(self, name, entry="User", prompt="Please tidy the notes.", project="notes-app", extra=""):
@@ -236,14 +238,14 @@ class PlainPrompt(Repo):
             found[label] = args[args.index("-p") + 1].split("/tmp/")[0]
         return found
 
-    def test_only_the_side_without_the_skill_gets_the_plain_words(self):
+    def test_only_the_arm_without_the_skill_gets_the_plain_prompt(self):
         write(self.slash / "plain-prompt.md", "Say hello in <project>.\n")
         self.command("arms", self.repo / "skills" / "greet", "none", self.run_dir)
         self.command("run", self.run_dir, self.slash, "--runs", "1", "--claude", self.claude)
         self.assertEqual(self.prompts("slash"),
                          {"baseline-1": "Say hello in ", "variant-1": "/demo:greet the "})
 
-    def test_both_sides_get_the_command_when_both_have_the_skill(self):
+    def test_both_arms_get_the_command_when_both_have_the_skill(self):
         write(self.slash / "plain-prompt.md", "Say hello.\n")
         write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")
         self.command("arms", self.repo / "skills" / "greet", "main", self.run_dir)
@@ -259,6 +261,14 @@ class PlainPrompt(Repo):
             self.assertEqual(self.last_code, 1)
             self.assertIn("plain-prompt.md", self.last_error)
         self.assertFalse((self.run_dir / "slash").exists())
+
+    def test_a_command_that_neither_arm_has_stops(self):
+        self.command("arms", self.repo / "skills" / "greet", "none", self.run_dir)
+        case_dir = self.case("typo", prompt="/demo:greeet the notes")
+        write(case_dir / "plain-prompt.md", "Say hello.\n")
+        self.command("run", self.run_dir, case_dir, "--claude", self.claude)
+        self.assertEqual(self.last_code, 1)
+        self.assertIn("neither arm has /greeet", self.last_error)
 
     def test_a_giveaway_word_in_the_plain_words_stops(self):
         write(self.slash / "plain-prompt.md", "Say hello for the benchmark.\n")
@@ -337,6 +347,30 @@ class Commands(Repo):
                 [call] = self.calls()
                 self.assertEqual({key: call[key] for key in ("stdin", "files") if key in call}, held)
 
+    def test_input_is_recorded_when_the_stand_in_never_reads_it(self):
+        for name, script in [("redirect", "printf 'the body' > b.md; gh issue create -F - < b.md"),
+                             ("slow pipe", "(sleep 0.3; printf 'the body') | gh issue create -F -"),
+                             ("process substitution", "gh issue create --body-file <(printf 'the body')")]:
+            with self.subTest(name):
+                self.run_shell(script, gh="#!/bin/sh\nexit 0\n")
+                [call] = self.calls()
+                self.assertEqual(call.get("stdin") or list(call["files"].values())[0], "the body")
+
+    def test_a_large_input_is_recorded_up_to_a_limit(self):
+        self.run_shell("head -c 300000 /dev/zero | tr '\\0' x | gh send -", gh="#!/bin/sh\nexit 0\n")
+        [call] = self.calls()
+        self.assertEqual(call["stdin"], "x" * 200000 + "\n(100000 more bytes)")
+
+    def test_the_stand_in_reads_a_process_substitution(self):
+        self.run_shell("gh send --body-file=<(printf 'the body') > said.txt",
+                       gh='#!/bin/sh\ncat "${2#--body-file=}"\n')
+        self.assertEqual(self.made("said.txt"), "the body")
+
+    @unittest.skipUnless(os.path.isdir("/proc/self/fd"), "only /proc shows that a loop shares its stdin")
+    def test_a_loop_keeps_its_pipe_when_the_stand_in_is_slow(self):
+        self.run_shell("printf '1\\n2\\n' | while read n; do gh view $n; done", gh="#!/bin/sh\nsleep 1.2\n")
+        self.assertEqual([call["args"][1] for call in self.calls()], ["1", "2"])
+
     def test_the_command_still_gets_its_input(self):
         self.run_shell("seq 1 60000 | gh send - > said.txt", gh="#!/bin/sh\nwc -l | tr -d ' '\n")
         self.assertEqual(self.made("said.txt"), "60000\n")
@@ -345,7 +379,6 @@ class Commands(Repo):
         self.run_shell("printf '1\\n2\\n3\\n' > list; while read n; do gh view $n; done < list;"
                        " printf '4\\n5\\n' | while read n; do gh view $n; done", gh="#!/bin/sh\nexit 0\n")
         self.assertEqual([call["args"][1] for call in self.calls()], ["1", "2", "3", "4", "5"])
-        self.assertNotIn("stdin", self.calls()[0])
 
     def test_runs_at_the_same_time_keep_their_own_record(self):
         self.run_shell("for i in 1 2 3; do gh \"$PWD\"; done", runs=3, gh="#!/bin/sh\nexit 0\n")
@@ -485,10 +518,13 @@ class Changes(Repo):
         self.assertIn("+one\n", self.section(text, "origin.git, branch add-one (new)"))
 
     def test_a_dependency_the_project_ignores_is_left_out(self):
-        text = self.changes("mkdir -p .build/dep; cd .build/dep; git init -q; echo big > big.txt",
+        text = self.changes("mkdir -p .build/dep .build/own; cd .build/dep; git init -q; echo big > big.txt;"
+                            " git remote add origin https://example.com/dep.git;"
+                            " cd ../own; git init -q; echo small > small.txt",
                             fixture=FIXTURE + 'cd "$1"; echo .build > .gitignore; git add -A; git commit -qm Ignore\n')
         self.assertNotIn(".build/dep (new repo)", text)
         self.assertNotIn("+big\n", text)
+        self.assertIn("+small\n", self.section(text, "notes-app/.build/own (new repo)"))
 
     def test_uncommitted_work_in_the_project_alone_is_a_plain_diff(self):
         text = self.changes("echo one >> README.md; rm args-*.json made.txt")
@@ -509,7 +545,37 @@ class Changes(Repo):
         self.assertIn("+new file\n", self.section(text, "home, branch topic, worktree notes-app"))
 
     def test_files_that_are_not_utf_8_do_not_stop_the_run(self):
-        self.assertIn("caf", self.changes("printf 'caf\\351\\n' > ../shared-lib/latin.txt"))
+        text = self.changes("printf 'caf\\351\\n' > ../shared-lib/latin.txt")
+        self.assertIn("+caf\ufffd\n", self.section(text, "shared-lib, branch main"))
+
+    def test_a_branch_on_top_of_another_shows_only_its_own_work(self):
+        text = self.changes("cd ../shared-lib; git checkout -qb first; echo one > one.txt; git add one.txt;"
+                            " git commit -qm 'Add one'; git checkout -qb second; echo two > two.txt; git add two.txt;"
+                            " git commit -qm 'Add two'")
+        self.assertIn("+one\n", self.section(text, "shared-lib, branch first (new)"))
+        second = self.section(text, "shared-lib, branch second (new)")
+        self.assertIn("+two\n", second)
+        self.assertNotIn("+one\n", second)
+
+    def test_what_the_fixture_left_is_not_the_runs_work_on_another_branch(self):
+        behind = FIXTURE + 'cd "$root/shared-lib"; git checkout -qb wip; echo wip > wip.txt; git add wip.txt;' \
+                           ' git commit -qm Wip; git checkout -q main; echo news > news.txt; git add news.txt;' \
+                           ' git commit -qm News; git checkout -q wip\n'
+        for name, script, heading in [
+                ("new branch", "git checkout -qb fix main; echo one > one.txt", "shared-lib, branch fix (new)"),
+                ("rebased branch", "git rebase -q main; echo one > one.txt", "shared-lib, branch wip")]:
+            with self.subTest(name):
+                shared = self.section(self.changes("cd ../shared-lib; " + script, fixture=behind), heading)
+                self.assertIn("+one\n", shared)
+                self.assertNotIn("left by someone", shared)
+                self.assertNotIn("+news", shared)
+
+    def test_an_amended_commit_shows_what_the_run_changed(self):
+        text = self.changes("cd ../shared-lib; echo one > one.txt; git add one.txt; git commit -q --amend -m Better")
+        shared = self.section(text, "shared-lib, branch main")
+        self.assertIn("Better", shared)
+        self.assertIn("+one\n", shared)
+        self.assertNotIn("+about shared-lib", shared)
 
 
 class InstalledCopies(Repo):
@@ -538,6 +604,22 @@ class InstalledCopies(Repo):
                     text = (self.run_dir / name / "variant-1" / "changes.diff").read_text()
                     self.assertIn("+new file", text)
                     self.assertNotIn("diff --git a/" + path, text)
+
+    def test_the_subject_never_shows_in_a_repo_the_project_went_to(self):
+        write(self.repo / "CLAUDE.md", "Subject text.\n")
+        self.command("arms", self.repo / "CLAUDE.md", "none", self.run_dir)
+        case_dir = self.case("work", prompt="Tidy up. SHELL:" + AS_DEV + "git commit -qam 'Take all';"
+                             " git push -q ../origin.git HEAD:topic; git clone -q . ../copy;"
+                             " echo more > ../shared-lib/CLAUDE.md")
+        shutil.rmtree(case_dir / "fixture")
+        write(case_dir / "fixture.sh", FIXTURE + 'cd "$1"; echo "Project rules" > CLAUDE.md; git add -A;'
+                                                 ' git commit -qm Rules; git clone -q --bare . "$root/origin.git"\n')
+        self.command("run", self.run_dir, case_dir, "--runs", "1", "--claude", self.claude)
+        text = (self.run_dir / "work" / "variant-1" / "changes.diff").read_text()
+        self.assertIn("=== origin.git, branch topic (new) ===", text)
+        self.assertIn("=== copy (new repo), branch main ===", text)
+        self.assertNotIn("Subject text", text)
+        self.assertIn("+more\n", text)
 
     def test_a_plugin_and_the_commands_never_show_when_the_run_makes_their_folder_a_repo(self):
         self.command("arms", self.repo / "skills" / "greet", "none", self.run_dir)
@@ -598,6 +680,22 @@ class Check(Repo):
             "review: commit messages of shared-lib: eval",
             "review: path shared-lib/rubric: rubric",
             "review: text of shared-lib/notes.md: judge"])
+
+    def test_the_files_of_a_bare_repo_are_checked(self):
+        write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")
+        self.arms(self.repo / "skills" / "greet" / "notes.md")
+        case_dir = self.case("bare")
+        shutil.rmtree(case_dir / "fixture")
+        write(case_dir / "fixture.sh", FIXTURE + textwrap.dedent('''\
+            cd "$root/shared-lib"
+            mkdir rubric && echo "for the judge" > rubric/notes.md
+            git add -A && git commit -qm "Add notes"
+            git clone -q --bare . "$root/origin.git"
+            cd "$root" && rm -rf shared-lib
+        '''))
+        _code, out = self.check(case_dir)
+        self.assertEqual(out.splitlines(), ["review: path origin.git/rubric/notes.md: rubric",
+                                            "review: text of origin.git/rubric/notes.md: judge"])
 
     def test_project_slug_stops(self):
         write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")

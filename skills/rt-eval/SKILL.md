@@ -15,9 +15,9 @@ The eval is **blind**. A run sees an ordinary task in an ordinary project, with 
 
 ## 1. Resolve the subject
 
-The first argument is the subject's path, or the paths of several skill folders when they only work together: they are then one subject, all of them in the variant and none in the baseline. After the paths, in any order: `base=<ref>` or `base=none`, `runs=<N>` (default 3), `model=<model>` (default `opus`), `judge=<model>` or `judge=<provider>/<model>` (default: a Claude judge on `opus`), and `timeout=<minutes>` (default 20). Stop with one sentence when a path is missing, another argument is none of these, or `claude` is not on the PATH.
+The first argument is the subject's path, or the paths of several skill folders when they only work together: they are then one subject. After the paths, in any order: `base=<ref>` or `base=none`, `runs=<N>` (default 3), `model=<model>` (default `opus`), `judge=<model>` or `judge=<provider>/<model>` (default: a Claude judge on `opus`), and `timeout=<minutes>` (default 20). Stop with one sentence when a path is missing, another argument is none of these, or `claude` is not on the PATH.
 
-Several skills always have `base=none`. For one subject with no `base`, the base is `git merge-base <default> HEAD` in the subject's repo, `<default>` being `git symbolic-ref --short refs/remotes/origin/HEAD` without its `origin/`, or `main` when that fails.
+Several skills always have `base=none`: the variant has all of them and the baseline none. For one subject with no `base`, the base is `git merge-base <default> HEAD` in the subject's repo, `<default>` being `git symbolic-ref --short refs/remotes/origin/HEAD` without its `origin/`, or `main` when that fails.
 
 Make the run folder `/tmp/rt-eval/runs/<subject name>-<YYYYmmdd-HHMMSS>/`, named after the first skill when there are several, and run `<runner> arms <subject>... <base> <run folder>`. It copies the subject's install unit (its plugin, its skill, the `CLAUDE.md`, or the file) once per arm, with only the subject different between the two, and prints `arms.json`. On `error:`, stop and show it.
 

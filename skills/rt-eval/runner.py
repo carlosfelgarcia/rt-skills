@@ -262,7 +262,7 @@ def read_plain_prompt(case_dir, entry, prompt):
     return plain
 
 
-def read_commands(case_dir):
+def read_stand_ins(case_dir):
     folder = os.path.join(case_dir, "commands")
     if not os.path.isdir(folder):
         return []
@@ -301,7 +301,7 @@ def read_case(case_dir):
     if entry == "caller" and not agent:
         raise Failure("%s: a Caller case names its Agent" % path)
     return {
-        "plain_prompt": read_plain_prompt(case_dir, entry, parts[0]), "commands": read_commands(case_dir),
+        "plain_prompt": read_plain_prompt(case_dir, entry, parts[0]), "stand_ins": read_stand_ins(case_dir),
         "name": os.path.basename(os.path.normpath(case_dir)), "dir": os.path.realpath(case_dir),
         "entry": entry, "project": project, "agent": agent,
         "place": fields.get("Place", "").strip("` ") or None, "parts": parts,
@@ -319,10 +319,12 @@ def arm_commands(run_dir, arm):
     return names
 
 
-def arm_parts(run_dir, case):
+def arm_parts(run_dir, arms, case):
     """The prompts each arm gets: the plain one where the case's slash command does not exist."""
     command = command_name(case["parts"][0]) if case["entry"] == "user" else None
     having = [arm for arm in ARMS if command in arm_commands(run_dir, arm)]
+    if command and not having and arms["kind"] in ("plugin", "skill") and not arms["baseline_has_subject"]:
+        raise Failure("%s: neither arm has /%s" % (case["dir"], command))
     parts = {arm: case["parts"] for arm in ARMS}
     if len(having) == 1:
         [lacking] = set(ARMS) - set(having)
@@ -379,14 +381,14 @@ def unit_names(arms):
     return sorted({subject["unit_name"] for subject in arms["subjects"]})
 
 
-def install_commands(case, root):
+def install_stand_ins(case, root):
     local = os.path.join(root, ".local")
     shutil.copytree(os.path.join(case["dir"], "commands"), os.path.join(local, "lib"))
     for folder in ("bin", "libexec", "log"):
         os.makedirs(os.path.join(local, folder))
     launch = os.path.join(local, "libexec", "launch.py")
     shutil.copy2(LAUNCH, launch)
-    for name in case["commands"]:
+    for name in case["stand_ins"]:
         os.chmod(os.path.join(local, "lib", name), 0o755)
         path = os.path.join(local, "bin", name)
         with open(path, "w") as fh:
@@ -406,16 +408,16 @@ def make_sandbox(arms, case, arm, run_dir):
             continue
     project_dir = os.path.join(root, case["project"])
     build_fixture(case, project_dir)
-    local = install_commands(case, root) if case["commands"] else None
+    local = install_stand_ins(case, root) if case["stand_ins"] else None
     installed = {}
     excluded = []
     targets = []
     for unit_name in unit_names(arms):
         source = os.path.join(run_dir, "arms", arm, unit_name)
-        target, hidden = install_target(arms, unit_name, case, root, project_dir)
+        target, ignored = install_target(arms, unit_name, case, root, project_dir)
         targets.append(target)
-        if hidden:
-            excluded.append(hidden)
+        if ignored:
+            excluded.append(ignored)
         if not os.path.exists(source):
             continue
         installed[unit_name] = target
@@ -429,7 +431,7 @@ def make_sandbox(arms, case, arm, run_dir):
             listed = os.path.join(project_dir, git(project_dir, "rev-parse", "--git-path", "info/exclude").stdout.strip())
             os.makedirs(os.path.dirname(listed), exist_ok=True)
             with open(listed, "a") as fh:
-                fh.write("".join("\n/%s\n" % hidden for hidden in excluded))
+                fh.write("".join("\n/%s\n" % path for path in excluded))
     else:
         git(project_dir, "init", "-q", "-b", "main", env=GIT_ENV)
         git(project_dir, "add", "-A", env=GIT_ENV)
@@ -469,10 +471,10 @@ def real_names(arms, run_dir):
     return names
 
 
-def command_hits(case, allowed):
+def stand_in_hits(case, allowed):
     folder = os.path.join(case["dir"], "commands")
     found = []
-    for here, dirs, files in os.walk(folder) if case["commands"] else ():
+    for here, dirs, files in os.walk(folder) if case["stand_ins"] else ():
         for name in files + dirs:
             rel = os.path.relpath(os.path.join(here, name), folder)
             found += [("path of command %s" % rel, token) for token in hits(BANNED_RE, name, allowed)]
@@ -482,6 +484,19 @@ def command_hits(case, allowed):
             rel = os.path.relpath(os.path.join(here, name), folder)
             if "\0" not in text:
                 found += [("text of command %s" % rel, token) for token in hits(BANNED_RE, text, allowed)]
+    return found
+
+
+def bare_repo_hits(repo, label, allowed):
+    found = []
+    for branch in workspace.branches(repo):
+        listed = git(repo["path"], "ls-tree", "-r", "-z", "--name-only", branch).stdout
+        for path in filter(None, listed.split("\0")):
+            where = "%s/%s" % (label, path)
+            found += [("path %s" % where, token) for token in hits(BANNED_RE, path, allowed)]
+            if path.endswith(TEXT_SUFFIXES):
+                text = git(repo["path"], "show", "%s:%s" % (branch, path)).stdout
+                found += [("text of %s" % where, token) for token in hits(BANNED_RE, text, allowed)]
     return found
 
 
@@ -506,6 +521,8 @@ def fixture_hits(root, project_dir, allowed):
                 with open(path, errors="replace") as fh:
                     found += [("text of %s" % name(path), token) for token in hits(BANNED_RE, fh.read(), allowed)]
     for repo in repos:
+        if repo["bare"]:
+            found += bare_repo_hits(repo, name(repo["path"]), allowed)
         of_repo = "" if repo["path"] == project_dir else " of %s" % name(repo["path"])
         log = git(repo["path"], "log", "--all", "--format=%B", check=False).stdout
         found += [("commit messages" + of_repo, token) for token in hits(BANNED_RE, log, allowed)]
@@ -517,7 +534,7 @@ def fixture_hits(root, project_dir, allowed):
 def cmd_check(run_dir, case_dir):
     arms = load_arms(run_dir)
     case = read_case(case_dir)
-    arm_parts(run_dir, case)
+    arm_parts(run_dir, arms, case)
     allowed = real_names(arms, run_dir)
     stops = []
     reviews = []
@@ -530,7 +547,7 @@ def cmd_check(run_dir, case_dir):
             stops.append(("prompt", token))
         for token in hits(BANNED_RE, case["plain_prompt"] or "", allowed):
             stops.append(("plain prompt", token))
-    reviews += command_hits(case, allowed)
+    reviews += stand_in_hits(case, allowed)
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         tmp = os.path.realpath(tmp)
         project_dir = os.path.join(tmp, case["project"])
@@ -725,7 +742,7 @@ def cmd_run(run_dir, case_dir, runs, model, timeout, jobs, claude):
     case = read_case(case_dir)
     if case["entry"] == "caller" and not arms["baseline_has_unit"]:
         raise Failure("a Caller case needs a baseline with the subject's unit: pass base=<ref>")
-    parts = arm_parts(run_dir, case)
+    parts = arm_parts(run_dir, arms, case)
     case_out = os.path.join(run_dir, case["name"])
     if os.path.exists(case_out):
         shutil.rmtree(case_out)
@@ -803,7 +820,7 @@ def cmd_pack(run_dir, case_dir):
         label = "project-%s" % chr(ord("a") + index) if index < 26 else "project-%d" % index
         dest = os.path.join(pack, label)
         os.makedirs(dest)
-        for name in ("output.md", "changes.diff") + (("calls.json",) if case["commands"] else ()):
+        for name in ("output.md", "changes.diff") + (("calls.json",) if case["stand_ins"] else ()):
             shutil.copy2(os.path.join(case_out, run, name), os.path.join(dest, name))
         key[label] = run
     with open(os.path.join(case_out, "pack-key.json"), "w") as fh:

@@ -38,8 +38,8 @@ def is_bare(folder):
 
 
 def find_repos(root, hidden=()):
-    """Each repo under `root` by its main checkout. One that the repo around it ignores, such as a
-    downloaded dependency, is left out."""
+    """Each repo under `root` by its main checkout. A dependency is left out: a repo that the one around it
+    ignores and that came from outside `root`."""
     repos = []
     for here, dirs, files in os.walk(root):
         bare = is_bare(here)
@@ -47,7 +47,7 @@ def find_repos(root, hidden=()):
             dirs[:] = []
         elif bare or ".git" in dirs or ".git" in files:
             dirs[:] = [] if bare else sorted(d for d in dirs if d != ".git")
-            if here != root and ask(os.path.dirname(here), "check-ignore", here) is not None:
+            if here != root and is_dependency(here, root):
                 dirs[:] = []
             elif bare:
                 repos.append({"path": here, "common": here, "bare": True})
@@ -58,6 +58,13 @@ def find_repos(root, hidden=()):
                 if top == here and git_dir == common:
                     repos.append({"path": here, "common": common, "bare": False})
     return repos
+
+
+def is_dependency(path, root):
+    if ask(os.path.dirname(path), "check-ignore", path) is None:
+        return False
+    remotes = ask(path, "config", "--get-regexp", r"^remote\..*\.url$") or ""
+    return any(not line.split(" ", 1)[1].startswith(root + os.sep) for line in remotes.splitlines())
 
 
 def branches(repo):
@@ -109,7 +116,7 @@ def snapshot(root, project, hidden):
     checkout as its files are now. `hidden` holds the paths that the runner put in the sandbox."""
     repos = find_repos(root, hidden)
     everywhere = every_checkout(repos)
-    state = {"commits": set(), "repos": {}}
+    state = {"commits": set(), "repos": {}, "project_tip": ask(project, "rev-parse", "HEAD")}
     for repo in repos:
         trees = {}
         for checkout in checkouts(repo):
@@ -126,70 +133,112 @@ def snapshot(root, project, hidden):
 
 def changes(root, project, hidden, before):
     """Everything the run changed, one section per branch it worked on. When that is only uncommitted work
-    in the project, it is the plain diff, with no heading."""
+    in the project, it is the plain diff, with no heading. It adds new files to each checkout's index, as
+    `git add -N` does."""
     repos = find_repos(root, hidden)
     everywhere = every_checkout(repos)
     repos.sort(key=lambda repo: (project not in {c["path"] for c in checkouts(repo)}, repo["path"]))
+    installed = inside(project, hidden)
     sections = [section for repo in repos
-                for section in repo_sections(root, repo, hidden, everywhere, before)]
-    if len(sections) == 1 and sections[0]["path"] == project and not sections[0]["news"] \
+                for section in repo_sections(root, repo, hidden, installed, everywhere, before)]
+    if len(sections) == 1 and sections[0]["path"] == project and not sections[0]["moved"] \
             and not sections[0]["commits"]:
         return sections[0]["diff"]
     return "\n".join(render(section) for section in sections)
 
 
-def repo_sections(root, repo, hidden, everywhere, before):
+def is_ancestor(repo, older, newer):
+    return ask(repo["path"], "merge-base", "--is-ancestor", older, newer) is not None
+
+
+def repo_sections(root, repo, hidden, installed, everywhere, before):
+    new_repo = repo["common"] not in before["repos"]
     was = before["repos"].get(repo["common"], {"branches": {}, "checkouts": {}})
-    known = [sha for sha in sorted(before["commits"]) if ask(repo["path"], "cat-file", "-e", sha + "^{commit}") is not None]
+    known = [sha for sha in sorted(before["commits"])
+             if ask(repo["path"], "cat-file", "-e", sha + "^{commit}") is not None]
+    if before["project_tip"] not in known:
+        installed = set()
     places = checkouts(repo)
     checked_out = {place["branch"] for place in places}
-    installed = set().union(*(inside(place["path"], hidden) for place in places))
     places += [{"path": None, "branch": name, "tip": sha} for name, sha in sorted(branches(repo).items())
                if name not in checked_out and was["branches"].get(name) != sha]
+    for place in places:
+        place["new_branch"] = bool(place["branch"]) and place["branch"] not in was["branches"]
     sections = []
     for place in places:
-        path, branch, tip = place["path"], place["branch"], place["tip"]
+        path, tip = place["path"], place["tip"]
         started = was["checkouts"].get(path)
-        base = was["branches"].get(branch) or (tip and known and ask(repo["path"], "merge-base", tip, *known)) or None
-        start = started["tree"] if started and started["tip"] == base else base or EMPTY_TREE
+        seen = known + (tips_below(repo, place, places) if place["new_branch"] else [])
+        start = start_tree(repo, started, base_commit(repo, was["branches"].get(place["branch"]), tip, seen))
         nested = inside(path, everywhere) if path else set()
-        skipped = exclude(installed | nested)
+        skipped = exclude(nested | installed | (inside(path, hidden) if path else set()))
         if path:
             git(path, "add", "-A", "-N", *exclude(nested), env=GIT_ENV, check=False)
         diff = git(path or repo["path"], "diff", start, *([] if path else [tip]), *skipped, check=False).stdout
-        log = ask(repo["path"], "log", "--reverse", "--format=%h %B%x00", tip, "--not", *known) if tip else ""
-        news = repo["common"] not in before["repos"] or (branch and branch not in was["branches"]) or \
-            (path and (not started or started["branch"] != branch))
-        if not (diff or log or news):
-            continue
-        sections.append({
-            "path": path, "tip": tip, "news": bool(news), "diff": diff,
-            "commits": [message.strip() for message in (log or "").split("\0") if message.strip()],
-            "heading": heading(root, repo, place, was, repo["common"] not in before["repos"]),
-            "committed": not path or not git(path, "diff", tip or start, *skipped, check=False).stdout,
-        })
-    return [dict(section, inside=holder(repo, section, sections)) for section in sections]
+        log = ask(repo["path"], "log", "--reverse", "--format=%h %B%x00", tip, "--not", *seen) if tip else ""
+        moved = new_repo or place["new_branch"] or \
+            bool(path) and (not started or started["branch"] != place["branch"])
+        if diff or log or moved:
+            sections.append(dict(
+                place, diff=diff, moved=moved, heading=heading(root, repo, place, new_repo),
+                commits=[message.strip() for message in (log or "").split("\0") if message.strip()],
+                committed=not path or not git(path, "diff", tip or start, *skipped, check=False).stdout))
+    return [dict(section, shown_under=holder(repo, section, sections)) for section in sections]
+
+
+def tips_below(repo, place, places):
+    """The tips that a new branch was built on top of, whose work their own sections show."""
+    return [other["tip"] for other in places if place["tip"] and other["tip"] not in (None, place["tip"])
+            and is_ancestor(repo, other["tip"], place["tip"])]
+
+
+def base_commit(repo, old_tip, tip, seen):
+    """The commit a branch's work starts from: its old tip, or where it left the commits already seen when it
+    is new or was rebased onto another branch."""
+    fork = ask(repo["path"], "merge-base", tip, *seen) if tip and seen else None
+    if old_tip and (not fork or is_ancestor(repo, old_tip, tip) or is_ancestor(repo, fork, old_tip)):
+        return old_tip
+    return fork
+
+
+def start_tree(repo, started, base):
+    """The tree of `base` with the uncommitted files that its checkout held at the start."""
+    if not started or started["tip"] == base:
+        return started["tree"] if started else base or EMPTY_TREE
+    planted = (ask(repo["path"], "diff-tree", "-r", "-z", "--no-renames", started["tip"] or EMPTY_TREE,
+                   started["tree"]) or "").split("\0")
+    if len(planted) < 2:
+        return base or EMPTY_TREE
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(GIT_ENV, GIT_INDEX_FILE=os.path.join(tmp, "index"))
+        git(started["path"], "read-tree", base or EMPTY_TREE, env=env)
+        for fields, name in zip(planted[::2], planted[1::2]):
+            _old_mode, mode, _old_sha, sha, status = fields.split()
+            change = ["--force-remove", name] if status == "D" else ["--add", "--cacheinfo", mode, sha, name]
+            git(started["path"], "update-index", *change, env=env)
+        return git(started["path"], "write-tree", env=env).stdout.strip()
 
 
 def holder(repo, section, sections):
     """The heading of another section that shows all of this one's work, such as the branch it was merged into."""
     if not section["commits"] or not section["committed"]:
         return None
-    for other in sections:
-        if other is section or not other["tip"] or \
-                (other["tip"] == section["tip"] and sections.index(other) > sections.index(section)):
-            continue
-        if ask(repo["path"], "merge-base", "--is-ancestor", section["tip"], other["tip"]) is not None:
+    index = sections.index(section)
+    for other_index, other in enumerate(sections):
+        same = other["tip"] == section["tip"] and other_index < index
+        above = other["tip"] not in (None, section["tip"]) and not other["new_branch"] \
+            and is_ancestor(repo, section["tip"], other["tip"])
+        if same or above:
             return other["heading"]
     return None
 
 
-def heading(root, repo, place, was, new_repo):
+def heading(root, repo, place, new_repo):
     def name(path):
         return os.path.relpath(path, root) if (path + os.sep).startswith(root + os.sep) else path
 
     branch = "branch %s" % place["branch"] if place["branch"] else "detached HEAD"
-    if place["branch"] and place["branch"] not in was["branches"] and not new_repo:
+    if place["new_branch"] and not new_repo:
         branch += " (new)"
     parts = [name(repo["path"]) + (" (new repo)" if new_repo else ""), branch]
     if place["path"] and place["path"] != repo["path"]:
@@ -199,8 +248,8 @@ def heading(root, repo, place, was, new_repo):
 
 def render(section):
     lines = ["=== %s ===" % section["heading"]]
-    if section["inside"]:
-        return "\n".join(lines + ["All of its work is under: %s" % section["inside"], ""])
+    if section["shown_under"]:
+        return "\n".join(lines + ["All of its work is under: %s" % section["shown_under"], ""])
     for message in section["commits"]:
         lines.append("Commit " + message.replace("\n", "\n    "))
     return "\n".join(lines) + "\n\n" + (section["diff"] or "(no changes to files)\n")
