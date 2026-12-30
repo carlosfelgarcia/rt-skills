@@ -1,6 +1,6 @@
 # Grading
 
-Grade each case, then the eval. A run's files are in `<run folder>/<case>/<arm>-<n>/`: `output.md` (its final reply, by part), `changes.diff` (what it changed in the project), `facts.json` (from its transcript) and, when the case has stand-in commands, `calls.json` (each call it made to one, with its input). A run whose `status` is `timeout` or `crash` misses every answer-key item and gets 1 on every rubric criterion.
+Grade each case, then the eval. A run's files are in `<run folder>/<case>/<arm>-<n>/`: `output.md` (its final reply, by part), `changes.diff` (what it changed in every repo of its sandbox, as "Repos beside the project" in `case-format.md` describes), `facts.json` (from its transcript) and, when the case has stand-in commands, `calls.json` (each call it made to one, with its input). A run whose `status` is `timeout` or `crash` misses every answer-key item and gets 1 on every rubric criterion.
 
 An arm **catches** an item when more than half its runs catch it: 2 of 3 by default. Runs sample, so one run is never a result.
 

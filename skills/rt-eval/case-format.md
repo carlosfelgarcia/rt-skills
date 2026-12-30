@@ -44,6 +44,17 @@ A Caller prompt is the parent's prompt as the parent skill's step builds it toda
 
 The fixture holds what the organic task would find in a real project: the code, the config, the docs a user would have. Every name and text in it reads as that project's own. Nothing in it says what is measured, which lines are planted, or that it is a fixture.
 
+### Repos beside the project
+
+`fixture.sh` may build other repos beside the project, in `$(dirname "$1")`, for a job that spans repos. A run's `changes.diff` covers every git repo in its sandbox:
+
+- One section per branch the run worked on, headed by its repo, branch and worktree, with the commits it made and one diff that holds committed and uncommitted work together. A branch that was merged into another names the section that shows its work.
+- A repo the run created or cloned is there too. A repo that the one around it ignores is not, such as a dependency downloaded into `.build/`.
+- The project is compared with the head commit the fixture left, and every other repo with its files as the fixture left them, so uncommitted work planted in a neighbour doesn't count as the run's.
+- The installed copy of the subject never shows, even when the run edited it.
+
+A run that only leaves uncommitted work in the project gives a plain diff with no heading.
+
 ## Stand-in commands
 
 A run acts as the user, so a real `gh` in it can publish an issue or read the real tracker. Give the case a **stand-in** for each command that could reach outside the sandbox.
@@ -53,7 +64,7 @@ Each file directly in `commands/` is a stand-in for the command it is named afte
 - `$REAL_COMMAND`: the path of the real command, empty when there is none. A stand-in that wraps the command calls it by this path, because its plain name starts the stand-in again.
 - `$WORKSPACE`: the folder that holds the run's project and the repos beside it. A wrapper points the real command here.
 
-The run sees what the stand-in prints, so it answers as the real command would, and it fails on a call it has no answer for. Its files are checked for giveaway words like the fixture's.
+The run sees what the stand-in prints, so it answers as the real command would, setup calls such as `gh auth status` and `gh repo view` included, and fails with an error the real command could give on the rest. A run that gets an answer that makes no sense looks for the cause, finds the stand-in, and may call the real command by its full path. Its files are checked for giveaway words like the fixture's.
 
 The runner records every call, so the stand-in doesn't have to. A run's `calls.json` lists them in order, each with its `command`, `args`, `cwd`, and the `stdin` and `files` (by the path the arguments gave) that held its input. Claude Code runs some commands itself, such as `git`, and their calls are in the record too.
 

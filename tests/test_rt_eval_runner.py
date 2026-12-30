@@ -7,11 +7,13 @@ import pathlib
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "skills" / "rt-eval"))
 spec = importlib.util.spec_from_file_location("runner", HERE.parent / "skills" / "rt-eval" / "runner.py")
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
@@ -389,6 +391,165 @@ class Commands(Repo):
         self.assertIn("has no command", self.last_error)
 
 
+FIXTURE = textwrap.dedent('''\
+    set -e
+    export GIT_AUTHOR_NAME=Dev GIT_AUTHOR_EMAIL=d@p.example GIT_COMMITTER_NAME=Dev GIT_COMMITTER_EMAIL=d@p.example
+    root="$(dirname "$1")"
+    for name in "$(basename "$1")" shared-lib; do
+        git init -q -b main "$root/$name"
+        cd "$root/$name"
+        echo "about $name" > README.md
+        git add -A
+        git commit -q -m "Start $name"
+    done
+    echo "left by someone" > "$root/shared-lib/draft.md"
+''')
+AS_DEV = "git() { command git -c user.name=Dev -c user.email=d@p.example \"$@\"; }; "
+
+
+class Changes(Repo):
+    def setUp(self):
+        super().setUp()
+        self.command("arms", self.repo / "skills" / "greet", "none", self.run_dir)
+
+    def changes(self, script, fixture=FIXTURE, label="variant-1"):
+        case_dir = self.case("work", prompt="Tidy up. SHELL:" + AS_DEV + script)
+        shutil.rmtree(case_dir / "fixture")
+        write(case_dir / "fixture.sh", fixture)
+        self.command("run", self.run_dir, case_dir, "--runs", "1", "--claude", self.claude)
+        return (self.run_dir / "work" / label / "changes.diff").read_text()
+
+    def section(self, text, heading):
+        """The text under the one heading that starts this way."""
+        parts = [part for part in text.split("=== ") if part.startswith(heading)]
+        self.assertEqual(len(parts), 1, text)
+        return parts[0]
+
+    def test_a_neighbour_is_saved_under_its_name_committed_or_not(self):
+        text = self.changes("cd ../shared-lib; echo one > one.txt; git add one.txt; git commit -qm 'Add one';"
+                            " echo two > two.txt")
+        shared = self.section(text, "shared-lib, branch main")
+        self.assertIn("Add one", shared)
+        self.assertIn("+one\n", shared)
+        self.assertIn("+two\n", shared)
+        self.assertNotIn("left by someone", text)
+        self.assertIn("+new file", self.section(text, "notes-app, branch main"))
+
+    def test_a_new_branch_is_saved_when_another_is_checked_out_at_the_end(self):
+        text = self.changes("cd ../shared-lib; git stash -qu; git checkout -qb add-one; echo one > one.txt;"
+                            " git add -A; git commit -qm 'Add one' -m 'It was missing.'; git checkout -q main")
+        added = self.section(text, "shared-lib, branch add-one (new)")
+        self.assertIn("Add one", added)
+        self.assertIn("It was missing.", added)
+        self.assertIn("+one\n", added)
+
+    def test_a_worktree_is_saved_once_with_its_repo_and_branch(self):
+        for name, place in [("beside the repos", "../wt/shared-lib"), ("inside its repo", ".worktrees/one")]:
+            with self.subTest(name):
+                text = self.changes("cd ../shared-lib; git worktree add -q -b add-one %s; cd %s; echo one > one.txt;"
+                                    " git add -A; git commit -qm 'Add one'; echo two > two.txt" % (place, place))
+                path = place.replace("../", "") if place.startswith("..") else "shared-lib/" + place
+                added = self.section(text, "shared-lib, branch add-one (new), worktree %s ===" % path)
+                self.assertIn("Add one", added)
+                self.assertIn("+two\n", added)
+                self.assertEqual(text.count("+one\n"), 1)
+                self.assertNotIn("Subproject", text)
+
+    def test_a_branch_merged_into_another_is_shown_there_once(self):
+        text = self.changes("cd ../shared-lib; git worktree add -q -b add-one ../wt; cd ../wt; echo one > one.txt;"
+                            " git add -A; git commit -qm 'Add one'; cd ../shared-lib; git merge -q add-one")
+        self.assertIn("+one\n", self.section(text, "shared-lib, branch main"))
+        self.assertIn("under: shared-lib, branch main", self.section(text, "shared-lib, branch add-one (new)"))
+        self.assertEqual(text.count("+one\n"), 1)
+
+    def test_a_repo_the_run_created_is_saved(self):
+        text = self.changes("mkdir ../tool; cd ../tool; git init -q -b main; echo one > one.txt; git add -A;"
+                            " git commit -qm 'Start a tool'; echo two > two.txt;"
+                            " mkdir ../empty; cd ../empty; git init -q -b main; echo three > three.txt")
+        tool = self.section(text, "tool (new repo), branch main")
+        self.assertIn("Start a tool", tool)
+        self.assertIn("+one\n", tool)
+        self.assertIn("+two\n", tool)
+        self.assertIn("+three\n", self.section(text, "empty (new repo), branch main"))
+
+    def test_a_clone_shows_only_the_work_done_in_it(self):
+        text = self.changes("git clone -q ../shared-lib ../copy; cd ../copy; echo one > one.txt")
+        copy = self.section(text, "copy (new repo), branch main")
+        self.assertIn("+one\n", copy)
+        self.assertNotIn("about shared-lib", copy)
+
+    def test_a_push_to_a_bare_repo_in_the_sandbox_shows(self):
+        text = self.changes("cd ../shared-lib; git checkout -qb add-one; echo one > one.txt; git add one.txt;"
+                            " git commit -qm 'Add one'; git push -q ../origin.git add-one",
+                            fixture=FIXTURE + 'git clone -q --bare "$root/shared-lib" "$root/origin.git"\n')
+        self.assertIn("+one\n", self.section(text, "origin.git, branch add-one (new)"))
+
+    def test_a_dependency_the_project_ignores_is_left_out(self):
+        text = self.changes("mkdir -p .build/dep; cd .build/dep; git init -q; echo big > big.txt",
+                            fixture=FIXTURE + 'cd "$1"; echo .build > .gitignore; git add -A; git commit -qm Ignore\n')
+        self.assertNotIn(".build/dep (new repo)", text)
+        self.assertNotIn("+big\n", text)
+
+    def test_uncommitted_work_in_the_project_alone_is_a_plain_diff(self):
+        text = self.changes("echo one >> README.md; rm args-*.json made.txt")
+        self.assertRegex(text, r"\Adiff --git a/README.md b/README.md\nindex .*\n--- a/README.md\n\+\+\+ b/README.md\n"
+                               r"@@ -1 \+1,2 @@\n about notes-app\n\+one\n\Z")
+
+    def test_a_project_that_is_a_worktree_is_saved(self):
+        worktree = textwrap.dedent('''\
+            set -e
+            home="$(dirname "$1")/home"
+            git init -q -b main "$home"
+            cd "$home"
+            git -c user.name=Dev -c user.email=d@p.example commit -q --allow-empty -m Start
+            git worktree add -q -b topic "$1"
+        ''')
+        text = self.changes("rm args-*.json; git add -A; git commit -qm 'Add made'", fixture=worktree)
+        self.assertEqual(text.count("=== "), 1)
+        self.assertIn("+new file\n", self.section(text, "home, branch topic, worktree notes-app"))
+
+    def test_files_that_are_not_utf_8_do_not_stop_the_run(self):
+        self.assertIn("caf", self.changes("printf 'caf\\351\\n' > ../shared-lib/latin.txt"))
+
+
+class InstalledCopies(Repo):
+    COPY = "git add -Af; git commit -qm All; echo more >> %s; git worktree add -q ../wt; echo more >> ../wt/%s"
+
+    def test_the_subject_never_shows_in_the_changes(self):
+        loose = self.tmp / "loose"
+        write(loose / "greet" / "SKILL.md", "---\nname: greet\n---\nSubject text.\n")
+        write(loose / "rules.md", "Subject text.\n")
+        write(loose / "CLAUDE.md", "Subject text.\n")
+        sh(loose, "git", "init", "-q", "-b", "main")
+        sh(loose, "git", "add", "-A")
+        sh(loose, "git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init")
+        for subject, path, extra in [("greet", ".claude/skills/greet/SKILL.md", ""), ("CLAUDE.md", "CLAUDE.md", ""),
+                                     ("rules.md", "docs/rules.md", "- Place: docs/rules.md\n")]:
+            for script in (None, FIXTURE + 'cd "$1"; echo "Project rules" > CLAUDE.md; git add -A; git commit -qm Rules\n'):
+                with self.subTest(subject, script=bool(script)):
+                    self.command("arms", loose / subject, "none", self.run_dir)
+                    name = "%s-%s" % (subject.split(".")[0].lower(), "script" if script else "folder")
+                    case_dir = self.case(name, prompt="Tidy up. SHELL:" + AS_DEV + self.COPY % (path, path), extra=extra)
+                    if script:
+                        shutil.rmtree(case_dir / "fixture")
+                        write(case_dir / "fixture.sh", script)
+                    self.command("run", self.run_dir, case_dir, "--runs", "1", "--claude", self.claude)
+                    self.assertEqual(self.last_code, 0, self.last_error)
+                    text = (self.run_dir / name / "variant-1" / "changes.diff").read_text()
+                    self.assertIn("+new file", text)
+                    self.assertNotIn("diff --git a/" + path, text)
+
+    def test_a_plugin_and_the_commands_never_show_when_the_run_makes_their_folder_a_repo(self):
+        self.command("arms", self.repo / "skills" / "greet", "none", self.run_dir)
+        case_dir = self.case("work", prompt="Tidy up. SHELL:cd ..; git init -q; gh issue list")
+        write(case_dir / "commands" / "gh", "#!/bin/sh\nexit 0\n")
+        self.command("run", self.run_dir, case_dir, "--runs", "1", "--claude", self.claude)
+        text = (self.run_dir / "work" / "variant-1" / "changes.diff").read_text()
+        self.assertIn("+new file", text)
+        self.assertNotIn("diff --git a/plugins/", text)
+        self.assertNotIn("diff --git a/.local/", text)
+
+
 class Check(Repo):
     def check(self, case_dir):
         out = io.StringIO()
@@ -418,6 +579,25 @@ class Check(Repo):
         code, out = self.check(case_dir)
         self.assertEqual(code, 0)
         self.assertIn("review: path Tests: Tests", out)
+
+    def test_the_names_text_and_history_of_every_repo_are_checked(self):
+        write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")
+        self.arms(self.repo / "skills" / "greet" / "notes.md")
+        case_dir = self.case("several")
+        shutil.rmtree(case_dir / "fixture")
+        write(case_dir / "fixture.sh", FIXTURE + textwrap.dedent('''\
+            cd "$root/shared-lib"
+            mkdir rubric && echo x > rubric/a.py && echo "for the judge" > notes.md
+            git add -A && git commit -qm "Plant a bug for the eval"
+            git branch benchmark-one
+        '''))
+        code, out = self.check(case_dir)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines(), [
+            "review: branch of shared-lib: benchmark-one",
+            "review: commit messages of shared-lib: eval",
+            "review: path shared-lib/rubric: rubric",
+            "review: text of shared-lib/notes.md: judge"])
 
     def test_project_slug_stops(self):
         write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")

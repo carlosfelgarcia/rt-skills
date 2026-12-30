@@ -13,6 +13,9 @@ import tarfile
 import tempfile
 import time
 
+import workspace
+from workspace import GIT_ENV, Failure, git
+
 USAGE = """Build the arms, sandboxes and runs of an rt-eval eval.
 
   arms <subject>... <base ref | none> <run dir>
@@ -36,26 +39,6 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ARMS = ("baseline", "variant")
 TEXT_SUFFIXES = (".md", ".txt", ".rst")
 LAUNCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "launch.py")
-GIT_ENV = {
-    "GIT_AUTHOR_NAME": "Project Dev", "GIT_AUTHOR_EMAIL": "dev@project.example",
-    "GIT_COMMITTER_NAME": "Project Dev", "GIT_COMMITTER_EMAIL": "dev@project.example",
-    "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
-}
-
-
-class Failure(Exception):
-    pass
-
-
-def git(cwd, *args, env=None, check=True):
-    full_env = dict(os.environ)
-    if env:
-        full_env.update(env)
-    proc = subprocess.run(["git", "-C", cwd, "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
-                          + list(args), capture_output=True, text=True, env=full_env)
-    if check and proc.returncode != 0:
-        raise Failure("git %s: %s" % (" ".join(args), proc.stderr.strip()))
-    return proc
 
 
 def find_up(start, stop, test):
@@ -426,9 +409,11 @@ def make_sandbox(arms, case, arm, run_dir):
     local = install_commands(case, root) if case["commands"] else None
     installed = {}
     excluded = []
+    targets = []
     for unit_name in unit_names(arms):
         source = os.path.join(run_dir, "arms", arm, unit_name)
         target, hidden = install_target(arms, unit_name, case, root, project_dir)
+        targets.append(target)
         if hidden:
             excluded.append(hidden)
         if not os.path.exists(source):
@@ -439,18 +424,20 @@ def make_sandbox(arms, case, arm, run_dir):
             shutil.copytree(source, target)
         else:
             shutil.copy2(source, target)
-    if os.path.isdir(os.path.join(project_dir, ".git")):
+    if os.path.exists(os.path.join(project_dir, ".git")):
         if excluded:
-            with open(os.path.join(project_dir, ".git", "info", "exclude"), "a") as fh:
+            listed = os.path.join(project_dir, git(project_dir, "rev-parse", "--git-path", "info/exclude").stdout.strip())
+            os.makedirs(os.path.dirname(listed), exist_ok=True)
+            with open(listed, "a") as fh:
                 fh.write("".join("\n/%s\n" % hidden for hidden in excluded))
     else:
         git(project_dir, "init", "-q", "-b", "main", env=GIT_ENV)
         git(project_dir, "add", "-A", env=GIT_ENV)
         git(project_dir, "commit", "-q", "--allow-empty", "-m", "Initial commit", env=GIT_ENV)
-    start = git(project_dir, "rev-parse", "HEAD").stdout.strip()
+    hidden = targets + ([local] if local else [])
     plugin = next(iter(installed.values()), None) if arms["kind"] == "plugin" else None
-    return {"root": root, "project": project_dir, "installed": installed, "plugin": plugin, "start": start,
-            "local": local}
+    return {"root": root, "project": project_dir, "installed": installed, "plugin": plugin,
+            "local": local, "hidden": hidden, "before": workspace.snapshot(root, project_dir, hidden)}
 
 
 def hits(regex, text, allowed):
@@ -498,6 +485,35 @@ def command_hits(case, allowed):
     return found
 
 
+def fixture_hits(root, project_dir, allowed):
+    """Hits in the project, named by the path inside it, and in what the fixture builds beside it, named by
+    the path from the folder that holds them all."""
+    def name(path):
+        return os.path.relpath(path, project_dir if path.startswith(project_dir + os.sep) else root)
+
+    found = []
+    repos = workspace.find_repos(root)
+    bare = {repo["path"] for repo in repos if repo["bare"]}
+    for here, dirs, files in os.walk(root):
+        for entry in files + [d for d in dirs if d != ".git"]:
+            path = os.path.join(here, entry)
+            if path != project_dir:
+                found += [("path %s" % name(path), token) for token in hits(BANNED_RE, entry, allowed)]
+        dirs[:] = [d for d in dirs if d != ".git" and os.path.join(here, d) not in bare]
+        for entry in files:
+            if entry.endswith(TEXT_SUFFIXES):
+                path = os.path.join(here, entry)
+                with open(path, errors="replace") as fh:
+                    found += [("text of %s" % name(path), token) for token in hits(BANNED_RE, fh.read(), allowed)]
+    for repo in repos:
+        of_repo = "" if repo["path"] == project_dir else " of %s" % name(repo["path"])
+        log = git(repo["path"], "log", "--all", "--format=%B", check=False).stdout
+        found += [("commit messages" + of_repo, token) for token in hits(BANNED_RE, log, allowed)]
+        for branch in workspace.branches(repo):
+            found += [("branch" + of_repo, token) for token in hits(BANNED_RE, branch, allowed)]
+    return found
+
+
 def cmd_check(run_dir, case_dir):
     arms = load_arms(run_dir)
     case = read_case(case_dir)
@@ -516,24 +532,10 @@ def cmd_check(run_dir, case_dir):
             stops.append(("plain prompt", token))
     reviews += command_hits(case, allowed)
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+        tmp = os.path.realpath(tmp)
         project_dir = os.path.join(tmp, case["project"])
         build_fixture(case, project_dir)
-        for here, dirs, files in os.walk(project_dir):
-            dirs[:] = [d for d in dirs if d != ".git"]
-            for name in files + dirs:
-                rel = os.path.relpath(os.path.join(here, name), project_dir)
-                for token in hits(BANNED_RE, name, allowed):
-                    reviews.append(("path %s" % rel, token))
-            for name in files:
-                if name.endswith(TEXT_SUFFIXES):
-                    rel = os.path.relpath(os.path.join(here, name), project_dir)
-                    with open(os.path.join(here, name), errors="replace") as fh:
-                        for token in hits(BANNED_RE, fh.read(), allowed):
-                            reviews.append(("text of %s" % rel, token))
-        if os.path.isdir(os.path.join(project_dir, ".git")):
-            log = git(project_dir, "log", "--all", "--format=%B", check=False).stdout
-            for token in hits(BANNED_RE, log, allowed):
-                reviews.append(("commit messages", token))
+        reviews += fixture_hits(tmp, project_dir, allowed)
     for where, token in stops:
         print("stop: %s: %s" % (where, token))
     for where, token in sorted(set(reviews)):
@@ -703,11 +705,8 @@ def write_output(sessions, path):
 
 
 def write_changes(sandbox, path):
-    project = sandbox["project"]
-    git(project, "add", "-A", "-N", env=GIT_ENV, check=False)
-    diff = git(project, "diff", sandbox["start"], check=False).stdout
-    with open(path, "w") as fh:
-        fh.write(diff)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(workspace.changes(sandbox["root"], sandbox["project"], sandbox["hidden"], sandbox["before"]))
 
 
 def write_calls(sandbox, path):

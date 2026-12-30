@@ -1,6 +1,6 @@
 # Judge brief
 
-You grade every run of one task against a rubric. Each run is a folder in the pack folder, named by its label: `output.md` holds the run's final reply (under `## Part <n>` headings when the task had parts), and `changes.diff` holds every change it made to its project, against where it started. When the folder has a `calls.json`, it lists the calls the run made to some commands, such as `gh`, in order: each call's arguments, the folder it ran in, and its input in `stdin` and `files`. All the runs did the same task. Grade each one on its own work: the labels carry no meaning, and nothing about a run's origin bears on its grade.
+You grade every run of one task against a rubric. Each run is a folder in the pack folder, named by its label: `output.md` holds the run's final reply (under `## Part <n>` headings when the task had parts), and `changes.diff` holds every change it made, against where it started: a plain diff of its project, or, when it committed or worked in other repos, one section per branch, headed `=== <repo>, branch <branch> ===`, with its commits and then its diff. When the folder has a `calls.json`, it lists the calls the run made to some commands, such as `gh`, in order: each call's arguments, the folder it ran in, and its input in `stdin` and `files`. All the runs did the same task. Grade each one on its own work: the labels carry no meaning, and nothing about a run's origin bears on its grade.
 
 ## 1. Read the task and the rubric
 

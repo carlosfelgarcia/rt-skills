@@ -45,7 +45,7 @@ A Caller case needs the baseline's copy of the plugin: with `base=none`, stop wi
 Run `<runner> check <run folder> <case dir>` for each case. It lists each banned word (`eval`, `test`, `judge`, `rubric`, `score` and the others in `runner.py`) that a run would see:
 
 - `stop:` lines are in a name that the run's paths show (the project, the plugin, the installed subject) or in a User case's prompt or plain prompt. Show each one to the user with a rewording, and run the check again once it is fixed.
-- `review:` lines are in the names and text of the fixture and of the case's `commands/`, or in the fixture's commit messages. A hit passes when it is the project's own ordinary content, such as a `Tests/` folder or a `test` script. A hit that tells the run what is measured, such as a comment on a planted bug or a note about the eval, gets the same treatment as a `stop:` line.
+- `review:` lines are in the names and text of the fixture and of the case's `commands/`, or in the commit messages and branch names of the repos the fixture builds. A hit passes when it is the project's own ordinary content, such as a `Tests/` folder or a `test` script. A hit that tells the run what is measured, such as a comment on a planted bug or a note about the eval, gets the same treatment as a `stop:` line.
 
 The subject's own names and text are never checked: they are what the eval measures.
 
