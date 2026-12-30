@@ -8,6 +8,7 @@ A **case** is one task that both arms of an eval do. It lives in the subject's r
 | `prompt.md` | The prompt, exactly as a run receives it. A Caller case whose parent starts several agents for one job puts each prompt under a `## Part <n>` heading; a run is then every part, started at once in the same project. |
 | `plain-prompt.md` | Only for a slash command that one arm may lack: the same request in plain words. See "The plain prompt". |
 | `fixture.sh` or `fixture/` | The project a run starts in. One of the two, or neither for an empty project. `fixture.sh` may build it from other folders of the case, such as `base/` and `head/`. |
+| `commands/` | Optional: the case's own version of a command, such as `gh`. See "Stand-in commands". |
 | `answer-key.md` | The **answer key**, when the subject's job has right answers. |
 | `rubric.md` | The **rubric**, when it has none, or for what the key does not cover. A case has an answer key, a rubric or both. |
 | `results.md` | One row per eval of the case. |
@@ -42,6 +43,21 @@ A Caller prompt is the parent's prompt as the parent skill's step builds it toda
 `fixture.sh <dir>` builds the project at `<dir>`, which does not exist or is empty, and leaves the head commit checked out. It fixes the author, committer and dates, so the commit SHAs are the same on every run and a Caller prompt can name them; see `evals/rt-code-review/swift-async-state/fixture.sh`. A `fixture/` folder is copied as it is, and the runner commits it as "Initial commit".
 
 The fixture holds what the organic task would find in a real project: the code, the config, the docs a user would have. Every name and text in it reads as that project's own. Nothing in it says what is measured, which lines are planted, or that it is a fixture.
+
+## Stand-in commands
+
+A run acts as the user, so a real `gh` in it can publish an issue or read the real tracker. Give the case a **stand-in** for each command that could reach outside the sandbox.
+
+Each file directly in `commands/` is a stand-in for the command it is named after: a script that starts with `#!`. Data it reads goes in a subfolder, reached through `$(dirname "$0")`. The runs of both arms find it before the real command, from any script or subshell. It gets the call's own arguments, folder and stdin, and two variables:
+
+- `$REAL_COMMAND`: the path of the real command, empty when there is none. A stand-in that wraps the command calls it by this path, because its plain name starts the stand-in again.
+- `$WORKSPACE`: the folder that holds the run's project and the repos beside it. A wrapper points the real command here.
+
+The run sees what the stand-in prints, so it answers as the real command would, and it fails on a call it has no answer for. Its files are checked for giveaway words like the fixture's.
+
+The runner records every call, so the stand-in doesn't have to. A run's `calls.json` lists them in order, each with its `command`, `args`, `cwd`, and the `stdin` and `files` (by the path the arguments gave) that held its input. Claude Code runs some commands itself, such as `git`, and their calls are in the record too.
+
+Three things still reach the real command: its full path, a login shell that the run starts (`bash -l`), and an alias or function of that name in the user's shell profile.
 
 ## The answer key
 

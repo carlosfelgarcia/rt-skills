@@ -18,7 +18,7 @@ spec.loader.exec_module(runner)
 
 FAKE_CLAUDE = textwrap.dedent('''\
     #!/usr/bin/env python3
-    import json, os, sys, time
+    import json, os, subprocess, sys, time
     args = sys.argv[1:]
     prompt = args[args.index("-p") + 1]
     plugin = args[args.index("--plugin-dir") + 1] if "--plugin-dir" in args else None
@@ -29,6 +29,8 @@ FAKE_CLAUDE = textwrap.dedent('''\
     with open(os.path.join(os.getcwd(), "args-%d.json" % os.getpid()), "w") as fh:
         json.dump(args, fh)
     open(os.path.join(os.getcwd(), "made.txt"), "w").write("new file\\n")
+    if "SHELL:" in prompt:
+        subprocess.run(["bash", "-c", prompt.split("SHELL:")[1]], stdin=subprocess.DEVNULL)
     print(json.dumps({"type": "system", "subtype": "init"}))
     content = []
     if "WAVE" in prompt:
@@ -274,6 +276,117 @@ class PlainPrompt(Repo):
                 self.command("check", self.run_dir, case_dir)
                 self.assertEqual(self.last_code, 1)
                 self.assertIn("plain-prompt.md", self.last_error)
+
+
+class Commands(Repo):
+    def setUp(self):
+        super().setUp()
+        self.command("arms", self.repo / "skills" / "greet", "none", self.run_dir)
+
+    def shell_case(self, script, **commands):
+        case_dir = self.case("shell", prompt="Tidy up. SHELL:" + script)
+        for name, text in commands.items():
+            write(case_dir / "commands" / name, text)
+        return case_dir
+
+    def run_shell(self, script, runs=1, **commands):
+        case_dir = self.shell_case(script, **commands)
+        self.command("run", self.run_dir, case_dir, "--runs", str(runs), "--claude", self.claude)
+        return case_dir
+
+    def calls(self, label="variant-1"):
+        return json.loads((self.run_dir / "shell" / label / "calls.json").read_text())
+
+    def made(self, name, label="variant-1"):
+        facts = json.loads((self.run_dir / "shell" / label / "facts.json").read_text())
+        return pathlib.Path(facts["sandbox"], "notes-app", name).read_text()
+
+    def test_both_arms_find_the_case_version_before_the_real_command(self):
+        self.run_shell("git push origin main > said.txt; sh -c 'git status' >> said.txt",
+                       git='#!/bin/sh\necho "stand-in: $*"\n')
+        for label in ("baseline-1", "variant-1"):
+            self.assertEqual(self.made("said.txt", label), "stand-in: push origin main\nstand-in: status\n")
+
+    def test_the_answer_and_exit_code_are_the_case_versions(self):
+        self.run_shell("gh issue view 7 2> said.txt; echo $? >> said.txt",
+                       gh="#!/bin/sh\necho 'no such issue' >&2\nexit 4\n")
+        self.assertEqual(self.made("said.txt"), "no such issue\n4\n")
+
+    def test_the_record_holds_each_call_in_order(self):
+        self.run_shell("gh issue list; mkdir -p docs; cd docs; gh issue create --title 'Two words'",
+                       gh="#!/bin/sh\nexit 0\n")
+        self.assertEqual(self.calls(), [
+            {"command": "gh", "args": ["issue", "list"], "cwd": "notes-app"},
+            {"command": "gh", "args": ["issue", "create", "--title", "Two words"], "cwd": "notes-app/docs"}])
+
+    def test_the_record_holds_the_input_of_a_call(self):
+        reads = "#!/bin/sh\ncat > /dev/null\n"
+        for name, script, held in [
+                ("pipe", "printf 'the body' | gh issue create --body-file -", {"stdin": "the body"}),
+                ("pipe that no argument names", "printf 'the body' | gh send", {"stdin": "the body"}),
+                ("here document", "gh issue create -F - <<'EOF'\nline one\nEOF", {"stdin": "line one\n"}),
+                ("redirect", "printf 'the body' > b.md; gh send < b.md", {"stdin": "the body"}),
+                ("file", "printf 'the body' > b.md; gh issue create --body-file b.md", {"files": {"b.md": "the body"}}),
+                ("file after =", "printf 'the body' > b.md; gh api -f x=1 --field=body=@b.md",
+                 {"files": {"b.md": "the body"}}),
+                ("no input", "gh issue list", {})]:
+            with self.subTest(name):
+                self.run_shell(script, gh=reads)
+                [call] = self.calls()
+                self.assertEqual({key: call[key] for key in ("stdin", "files") if key in call}, held)
+
+    def test_the_command_still_gets_its_input(self):
+        self.run_shell("seq 1 60000 | gh send - > said.txt", gh="#!/bin/sh\nwc -l | tr -d ' '\n")
+        self.assertEqual(self.made("said.txt"), "60000\n")
+
+    def test_a_loop_keeps_the_list_it_reads(self):
+        self.run_shell("printf '1\\n2\\n3\\n' > list; while read n; do gh view $n; done < list;"
+                       " printf '4\\n5\\n' | while read n; do gh view $n; done", gh="#!/bin/sh\nexit 0\n")
+        self.assertEqual([call["args"][1] for call in self.calls()], ["1", "2", "3", "4", "5"])
+        self.assertNotIn("stdin", self.calls()[0])
+
+    def test_runs_at_the_same_time_keep_their_own_record(self):
+        self.run_shell("for i in 1 2 3; do gh \"$PWD\"; done", runs=3, gh="#!/bin/sh\nexit 0\n")
+        for arm in ("baseline", "variant"):
+            for n in ("1", "2", "3"):
+                label = "%s-%s" % (arm, n)
+                facts = json.loads((self.run_dir / "shell" / label / "facts.json").read_text())
+                self.assertEqual([call["args"] for call in self.calls(label)],
+                                 [[facts["sandbox"] + "/notes-app"]] * 3)
+
+    def test_the_case_version_can_wrap_the_real_command(self):
+        self.run_shell("git status --short > said.txt",
+                       git='#!/bin/sh\necho "in $(basename "$WORKSPACE" | cut -c1-9)"\n'
+                           'echo "x" > "$(dirname "$0")/data/seen"\nexec "$REAL_COMMAND" "$@"\n',
+                       **{"data/note.txt": "kept beside the command\n"})
+        self.assertEqual(self.made("said.txt").splitlines()[0], "in notes-app")
+        self.assertIn("?? said.txt", self.made("said.txt"))
+
+    def test_a_case_version_that_calls_itself_ends(self):
+        self.run_shell("gh issue list 2> said.txt", gh='#!/bin/sh\nexec gh "$@"\n')
+        self.assertIn('use "$REAL_COMMAND"', self.made("said.txt"))
+
+    def test_the_judge_reads_the_record_without_the_arm(self):
+        case_dir = self.run_shell("gh issue list", gh="#!/bin/sh\nexit 0\n")
+        self.command("pack", self.run_dir, case_dir)
+        for label in json.loads((self.run_dir / "shell" / "pack-key.json").read_text()):
+            text = (self.run_dir / "shell" / "pack" / label / "calls.json").read_text()
+            self.assertEqual(json.loads(text), [{"command": "gh", "args": ["issue", "list"], "cwd": "notes-app"}])
+
+    def test_a_run_that_calls_nothing_has_an_empty_record(self):
+        self.run_shell("true", gh="#!/bin/sh\nexit 0\n")
+        self.assertEqual(self.calls(), [])
+
+    def test_giveaway_words_in_the_commands_folder_are_for_review(self):
+        case_dir = self.shell_case("true", gh="#!/bin/sh\n# canned answers for the eval\n",
+                                   **{"data/rubric.json": "{}\n"})
+        out = self.command("check", self.run_dir, case_dir)
+        self.assertIn("review: text of command gh: eval", out)
+        self.assertIn("review: path of command data/rubric.json: rubric", out)
+
+    def test_a_commands_folder_without_a_command_stops(self):
+        self.command("check", self.run_dir, self.shell_case("true", **{"data/note.txt": "x\n"}))
+        self.assertIn("has no command", self.last_error)
 
 
 class Check(Repo):

@@ -5,6 +5,7 @@ import json
 import os
 import random
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,7 @@ PART_RE = re.compile(r"^## Part \d+[^\n]*\n", re.MULTILINE)
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ARMS = ("baseline", "variant")
 TEXT_SUFFIXES = (".md", ".txt", ".rst")
+LAUNCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "launch.py")
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "Project Dev", "GIT_AUTHOR_EMAIL": "dev@project.example",
     "GIT_COMMITTER_NAME": "Project Dev", "GIT_COMMITTER_EMAIL": "dev@project.example",
@@ -277,6 +279,17 @@ def read_plain_prompt(case_dir, entry, prompt):
     return plain
 
 
+def read_commands(case_dir):
+    folder = os.path.join(case_dir, "commands")
+    if not os.path.isdir(folder):
+        return []
+    names = sorted(name for name in os.listdir(folder)
+                   if not name.startswith(".") and os.path.isfile(os.path.join(folder, name)))
+    if not names:
+        raise Failure("%s has no command: each file directly in it is one" % folder)
+    return names
+
+
 def read_case(case_dir):
     path = os.path.join(case_dir, "case.md")
     if not os.path.isfile(path):
@@ -305,7 +318,7 @@ def read_case(case_dir):
     if entry == "caller" and not agent:
         raise Failure("%s: a Caller case names its Agent" % path)
     return {
-        "plain_prompt": read_plain_prompt(case_dir, entry, parts[0]),
+        "plain_prompt": read_plain_prompt(case_dir, entry, parts[0]), "commands": read_commands(case_dir),
         "name": os.path.basename(os.path.normpath(case_dir)), "dir": os.path.realpath(case_dir),
         "entry": entry, "project": project, "agent": agent,
         "place": fields.get("Place", "").strip("` ") or None, "parts": parts,
@@ -383,6 +396,22 @@ def unit_names(arms):
     return sorted({subject["unit_name"] for subject in arms["subjects"]})
 
 
+def install_commands(case, root):
+    local = os.path.join(root, ".local")
+    shutil.copytree(os.path.join(case["dir"], "commands"), os.path.join(local, "lib"))
+    for folder in ("bin", "libexec", "log"):
+        os.makedirs(os.path.join(local, folder))
+    launch = os.path.join(local, "libexec", "launch.py")
+    shutil.copy2(LAUNCH, launch)
+    for name in case["commands"]:
+        os.chmod(os.path.join(local, "lib", name), 0o755)
+        path = os.path.join(local, "bin", name)
+        with open(path, "w") as fh:
+            fh.write("#!/bin/sh\nexec %s -I %s %s \"$@\"\n" % tuple(map(shlex.quote, (sys.executable, launch, name))))
+        os.chmod(path, 0o755)
+    return local
+
+
 def make_sandbox(arms, case, arm, run_dir):
     tmp = os.path.realpath("/tmp")
     while True:
@@ -394,6 +423,7 @@ def make_sandbox(arms, case, arm, run_dir):
             continue
     project_dir = os.path.join(root, case["project"])
     build_fixture(case, project_dir)
+    local = install_commands(case, root) if case["commands"] else None
     installed = {}
     excluded = []
     for unit_name in unit_names(arms):
@@ -419,7 +449,8 @@ def make_sandbox(arms, case, arm, run_dir):
         git(project_dir, "commit", "-q", "--allow-empty", "-m", "Initial commit", env=GIT_ENV)
     start = git(project_dir, "rev-parse", "HEAD").stdout.strip()
     plugin = next(iter(installed.values()), None) if arms["kind"] == "plugin" else None
-    return {"root": root, "project": project_dir, "installed": installed, "plugin": plugin, "start": start}
+    return {"root": root, "project": project_dir, "installed": installed, "plugin": plugin, "start": start,
+            "local": local}
 
 
 def hits(regex, text, allowed):
@@ -451,6 +482,22 @@ def real_names(arms, run_dir):
     return names
 
 
+def command_hits(case, allowed):
+    folder = os.path.join(case["dir"], "commands")
+    found = []
+    for here, dirs, files in os.walk(folder) if case["commands"] else ():
+        for name in files + dirs:
+            rel = os.path.relpath(os.path.join(here, name), folder)
+            found += [("path of command %s" % rel, token) for token in hits(BANNED_RE, name, allowed)]
+        for name in files:
+            with open(os.path.join(here, name), errors="replace") as fh:
+                text = fh.read()
+            rel = os.path.relpath(os.path.join(here, name), folder)
+            if "\0" not in text:
+                found += [("text of command %s" % rel, token) for token in hits(BANNED_RE, text, allowed)]
+    return found
+
+
 def cmd_check(run_dir, case_dir):
     arms = load_arms(run_dir)
     case = read_case(case_dir)
@@ -467,6 +514,7 @@ def cmd_check(run_dir, case_dir):
             stops.append(("prompt", token))
         for token in hits(BANNED_RE, case["plain_prompt"] or "", allowed):
             stops.append(("plain prompt", token))
+    reviews += command_hits(case, allowed)
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         project_dir = os.path.join(tmp, case["project"])
         build_fixture(case, project_dir)
@@ -528,10 +576,16 @@ def session_command(claude, arms, case, sandbox, prompt, model, run_dir, arm):
     return cmd
 
 
-def run_session(cmd, cwd, transcript, stderr_path, timeout):
+def session_env(sandbox):
+    if not sandbox["local"]:
+        return None
+    return dict(os.environ, PATH=os.path.join(sandbox["local"], "bin") + os.pathsep + os.environ.get("PATH", os.defpath))
+
+
+def run_session(cmd, cwd, env, transcript, stderr_path, timeout):
     started = time.time()
     with open(transcript, "w") as out, open(stderr_path, "w") as err, open(os.devnull) as devnull:
-        proc = subprocess.Popen(cmd, cwd=cwd, stdin=devnull, stdout=out, stderr=err)
+        proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=devnull, stdout=out, stderr=err)
         try:
             code = proc.wait(timeout=timeout)
             status = "ok" if code == 0 else "crash"
@@ -656,6 +710,17 @@ def write_changes(sandbox, path):
         fh.write(diff)
 
 
+def write_calls(sandbox, path):
+    folder = os.path.join(sandbox["local"], "log")
+    calls = []
+    for name in sorted(os.listdir(folder)):
+        if name.endswith(".json"):
+            with open(os.path.join(folder, name)) as fh:
+                calls.append(json.load(fh))
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(calls, fh, indent=2, ensure_ascii=False)
+
+
 def cmd_run(run_dir, case_dir, runs, model, timeout, jobs, claude):
     arms = load_arms(run_dir)
     case = read_case(case_dir)
@@ -682,6 +747,7 @@ def cmd_run(run_dir, case_dir, runs, model, timeout, jobs, claude):
                 prompts.append(text)
             plan.append({"arm": arm, "n": n, "label": label, "out": out, "sandbox": sandbox,
                          "prompts": prompts})
+    claude = shutil.which(claude) or claude
     jobs_list = []
     for item in plan:
         for index, prompt in enumerate(item["prompts"], 1):
@@ -693,7 +759,8 @@ def cmd_run(run_dir, case_dir, runs, model, timeout, jobs, claude):
         for item, index, cmd in jobs_list:
             transcript = os.path.join(item["out"], "transcript-%d.jsonl" % index)
             stderr_path = os.path.join(item["out"], "stderr-%d.txt" % index)
-            future = pool.submit(run_session, cmd, item["sandbox"]["project"], transcript, stderr_path, timeout)
+            future = pool.submit(run_session, cmd, item["sandbox"]["project"], session_env(item["sandbox"]),
+                                 transcript, stderr_path, timeout)
             futures[future] = (item["label"], index, transcript)
         for future in concurrent.futures.as_completed(futures):
             label, index, transcript = futures[future]
@@ -705,6 +772,8 @@ def cmd_run(run_dir, case_dir, runs, model, timeout, jobs, claude):
         sessions = sorted(results[item["label"]], key=lambda s: s["index"])
         write_output(sessions, os.path.join(item["out"], "output.md"))
         write_changes(item["sandbox"], os.path.join(item["out"], "changes.diff"))
+        if item["sandbox"]["local"]:
+            write_calls(item["sandbox"], os.path.join(item["out"], "calls.json"))
         facts = run_facts(arms, case, item["prompts"][0], item["sandbox"], sessions)
         with open(os.path.join(item["out"], "facts.json"), "w") as fh:
             json.dump(facts, fh, indent=2)
@@ -735,7 +804,7 @@ def cmd_pack(run_dir, case_dir):
         label = "project-%s" % chr(ord("a") + index) if index < 26 else "project-%d" % index
         dest = os.path.join(pack, label)
         os.makedirs(dest)
-        for name in ("output.md", "changes.diff"):
+        for name in ("output.md", "changes.diff") + (("calls.json",) if case["commands"] else ()):
             shutil.copy2(os.path.join(case_out, run, name), os.path.join(dest, name))
         key[label] = run
     with open(os.path.join(case_out, "pack-key.json"), "w") as fh:

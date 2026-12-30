@@ -33,7 +33,7 @@ When none applies, draft them:
 
 1. Ask the user one question: what should the subject make an agent do better? Their answer is what counts as success.
 2. Draft the cases as "Drafting a case" in `case-format.md` says.
-3. Show each draft's `case.md`, `prompt.md`, `plain-prompt.md` when it has one, answer key or rubric, and the fixture's file list with the files that matter to the job, with `send_to_user` (in the reply outside T3). Ask the user to approve them or say what to change, and whether a fixture holds code that must stay private. Revise until they approve.
+3. Show each draft's `case.md`, `prompt.md`, `plain-prompt.md` when it has one, its `commands/`, answer key or rubric, and the fixture's file list with the files that matter to the job, with `send_to_user` (in the reply outside T3). Ask the user to approve them or say what to change, and whether a fixture holds code that must stay private. Revise until they approve.
 4. Write the approved cases, with a `results.md` that holds only the table header.
 
 A Caller case needs the baseline's copy of the plugin: with `base=none`, stop with one sentence that asks for `base=<ref>`, or for a User case when there are several skills.
@@ -45,7 +45,7 @@ A Caller case needs the baseline's copy of the plugin: with `base=none`, stop wi
 Run `<runner> check <run folder> <case dir>` for each case. It lists each banned word (`eval`, `test`, `judge`, `rubric`, `score` and the others in `runner.py`) that a run would see:
 
 - `stop:` lines are in a name that the run's paths show (the project, the plugin, the installed subject) or in a User case's prompt or plain prompt. Show each one to the user with a rewording, and run the check again once it is fixed.
-- `review:` lines are in the fixture's file names, text files or commit messages. A hit passes when it is the project's own ordinary content, such as a `Tests/` folder or a `test` script. A hit that tells the run what is measured, such as a comment on a planted bug or a note about the eval, gets the same treatment as a `stop:` line.
+- `review:` lines are in the names and text of the fixture and of the case's `commands/`, or in the fixture's commit messages. A hit passes when it is the project's own ordinary content, such as a `Tests/` folder or a `test` script. A hit that tells the run what is measured, such as a comment on a planted bug or a note about the eval, gets the same treatment as a `stop:` line.
 
 The subject's own names and text are never checked: they are what the eval measures.
 

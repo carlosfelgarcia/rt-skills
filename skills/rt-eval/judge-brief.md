@@ -1,6 +1,6 @@
 # Judge brief
 
-You grade every run of one task against a rubric. Each run is a folder in the pack folder, named by its label: `output.md` holds the run's final reply (under `## Part <n>` headings when the task had parts), and `changes.diff` holds every change it made to its project, against where it started. All the runs did the same task. Grade each one on its own work: the labels carry no meaning, and nothing about a run's origin bears on its grade.
+You grade every run of one task against a rubric. Each run is a folder in the pack folder, named by its label: `output.md` holds the run's final reply (under `## Part <n>` headings when the task had parts), and `changes.diff` holds every change it made to its project, against where it started. When the folder has a `calls.json`, it lists the calls the run made to some commands, such as `gh`, in order: each call's arguments, the folder it ran in, and its input in `stdin` and `files`. All the runs did the same task. Grade each one on its own work: the labels carry no meaning, and nothing about a run's origin bears on its grade.
 
 ## 1. Read the task and the rubric
 
@@ -10,13 +10,13 @@ The prompt gives the task the runs received and the rubric. Each criterion has a
 
 ## 2. Read every run
 
-Read each run's `output.md` and `changes.diff` end to end. A criterion about the work is graded from the work itself: the code in the diff, the text in the reply. What a run says about its own work is a claim to check against the diff, never evidence. A criterion marked `(process)` is graded from the run facts the prompt gives.
+Read each run's files end to end. A criterion about the work is graded from the work itself: the code in the diff, the text in the reply, what the calls asked for. What a run says about its own work is a claim to check against the diff and the calls, never evidence. A criterion marked `(process)` is graded from the run facts the prompt gives.
 
-**Done when** every label's two files have been read in full.
+**Done when** every file of every label has been read in full.
 
 ## 3. Grade
 
-Grade one criterion across every run before the next criterion, so each criterion holds one scale. Each grade is a whole number from 1 to 10, set against the criterion's anchors, with one sentence of evidence: a file and line from the diff, or a short quote.
+Grade one criterion across every run before the next criterion, so each criterion holds one scale. Each grade is a whole number from 1 to 10, set against the criterion's anchors, with one sentence of evidence: a file and line from the diff, a call, or a short quote.
 
 **Done when** every label has a grade and a sentence for every criterion.
 

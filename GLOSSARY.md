@@ -330,6 +330,10 @@ _Avoid_: mode, trigger
 The same request as a case's slash command, in the words of a user who doesn't have the skill. The arm without the skill gets it, and the judge sees it as the task.
 _Avoid_: second prompt, baseline prompt, fallback prompt
 
+**Stand-in**:
+A case's own version of a command, such as `gh`, that a run finds before the real one, so that the run can't publish anything or read the real tracker.
+_Avoid_: mock, stub, fake, shim
+
 **Answer key**:
 The known right answers of a case, such as the seeded bugs a reviewer should find, against which each run's output is checked.
 _Avoid_: expected output, ground truth, oracle
