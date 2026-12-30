@@ -1,11 +1,12 @@
 # Case format
 
-A **case** is one task that both arms of an eval do. It lives in the subject's repo, in `evals/<group>/<case>/`, or in `evals/private/<group>/<case>/` when its fixture holds code that must stay out of a public repo (add `evals/private/` to the repo's `.gitignore` first when it is not there). `<group>` is the name of the skill that holds the subject, or, for a subject outside a skill, its file name without the extension, in lower case (`claude` for a `CLAUDE.md`). `<case>` is a short slug for the task.
+A **case** is one task that both arms of an eval do. It lives in the subject's repo, in `evals/<group>/<case>/`, or in `evals/private/<group>/<case>/` when its fixture holds code that must stay out of a public repo (add `evals/private/` to the repo's `.gitignore` first when it is not there). `<group>` is the name of the skill that holds the subject (the one a user starts, when the subject is several skills), or, for a subject outside a skill, its file name without the extension, in lower case (`claude` for a `CLAUDE.md`). `<case>` is a short slug for the task.
 
 | File | Holds |
 |---|---|
 | `case.md` | A `#` title, the fields below as `- Key: value` lines, then a paragraph on what the case shows about the subject. |
 | `prompt.md` | The prompt, exactly as a run receives it. A Caller case whose parent starts several agents for one job puts each prompt under a `## Part <n>` heading; a run is then every part, started at once in the same project. |
+| `plain-prompt.md` | Only for a slash command that one arm may lack: the same request in plain words. See "The plain prompt". |
 | `fixture.sh` or `fixture/` | The project a run starts in. One of the two, or neither for an empty project. `fixture.sh` may build it from other folders of the case, such as `base/` and `head/`. |
 | `answer-key.md` | The **answer key**, when the subject's job has right answers. |
 | `rubric.md` | The **rubric**, when it has none, or for what the key does not cover. A case has an answer key, a rubric or both. |
@@ -14,9 +15,9 @@ A **case** is one task that both arms of an eval do. It lives in the subject's r
 
 ## Fields
 
-- **Entry**: `User` or `Caller`. A **User** case starts as a user would: an organic request, or, for a skill only a user can start (`disable-model-invocation: true`), its slash command with arguments, such as `/rt-skills:rt-test-audit Sources/Sync`. A **Caller** case starts as the agent a parent skill hands the subject to, with the exact prompt the parent sends.
+- **Entry**: `User` or `Caller`. A **User** case starts as a user would: an organic request, or, for a skill only a user can start (`disable-model-invocation: true`), its slash command with arguments, such as `/rt-skills:rt-test-audit Sources/Sync`, with a plain prompt beside it. A **Caller** case starts as the agent a parent skill hands the subject to, with the exact prompt the parent sends.
 - **Project**: a lower-case slug that a real project might have, such as `jotter-sync`. The run works in `/tmp/<project>-<6 hex digits>/<project>/`.
-- **Covers**: the subject files the case exercises, as repo-relative paths in backticks, separated by commas. A case applies to a subject when one of these paths is the subject, sits inside it or holds it.
+- **Covers**: the subject files the case exercises, as repo-relative paths in backticks, separated by commas. A case applies to a subject when one of these paths is the subject, sits inside it or holds it. A case for several skills lists all of them.
 - **Agent**: Caller only. The agent definition the parent starts, as a path inside the plugin, such as `agents/rt-reviewer.md`. Its body becomes the run's system prompt and its `tools` the run's tools.
 - **Place**: only when the subject is a plain file, neither in a plugin or skill nor a `CLAUDE.md`: where the file goes in the project, such as `docs/agents/review.md`.
 
@@ -25,6 +26,14 @@ A **case** is one task that both arms of an eval do. It lives in the subject's r
 `<project>` in `prompt.md` becomes the run's project folder, and `<plugin>` the arm's copy of the plugin, as absolute paths.
 
 A User prompt is what a user would type for the job, stating the goal and leaving out the meta: "add an offline mode to the notes sync", never "show how you follow the sync rules". It asks for design notes in general when the case needs them, never for the skills, rules or files the run used: that question makes runs cite more than they apply, and the transcript already shows what they read. It names no other run and no arm.
+
+### The plain prompt
+
+A skill that only a user can start does nothing without its slash command, and an arm without the skill has no such command. `plain-prompt.md` holds what a user without the skill would type for the same job: for `/demo:release-notes v2`, "Write the release notes for v2." It asks for as much as the command does, and never describes the skill's steps, which would hand the baseline the subject.
+
+The runner gives it to the arm that lacks the command, and the command to the other. When both arms have the skill, both get the command. A case with a command that one arm lacks and no plain prompt stops before any session starts. The judge is shown the plain prompt whenever there is one.
+
+### The Caller prompt
 
 A Caller prompt is the parent's prompt as the parent skill's step builds it today, with `<plugin>` in place of the plugin's path. The case pins it: when the parent's prompt changes, update `prompt.md` before the next eval.
 
@@ -59,7 +68,7 @@ Three to six criteria. Each is a `### <name>` heading, one sentence on what it c
 
 ## Drafting a case
 
-Read the subject end to end and list its distinct jobs: the branches where runs take different paths through it. Draft one case per job that matters to what the user counts as success, at most three. For each:
+Read the subject end to end, all its skills when there are several, and list its distinct jobs: the branches where runs take different paths through it. Draft one case per job that matters to what the user counts as success, at most three. For each:
 
 - Pick the entry: User when a user or the model starts the subject, Caller when a parent skill hands it to an agent.
 - Write the prompt and build the smallest fixture where the job has something real to do.

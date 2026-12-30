@@ -31,6 +31,8 @@ FAKE_CLAUDE = textwrap.dedent('''\
     open(os.path.join(os.getcwd(), "made.txt"), "w").write("new file\\n")
     print(json.dumps({"type": "system", "subtype": "init"}))
     content = []
+    if "WAVE" in prompt:
+        content.append({"type": "tool_use", "name": "Skill", "input": {"skill": "wave"}})
     if plugin:
         content.append({"type": "tool_use", "name": "Skill", "input": {"skill": "demo:greet"}})
         content.append({"type": "tool_use", "name": "Read",
@@ -94,7 +96,14 @@ class Repo(unittest.TestCase):
 
     def arms(self, subject, base="main"):
         with contextlib.redirect_stdout(io.StringIO()):
-            return runner.cmd_arms(str(subject), base, str(self.run_dir))
+            return runner.cmd_arms([str(subject)], base, str(self.run_dir))
+
+    def command(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = runner.main([str(arg) for arg in args])
+        self.last_code, self.last_error = code, err.getvalue()
+        return out.getvalue()
 
     def case(self, name, entry="User", prompt="Please tidy the notes.", project="notes-app", extra=""):
         case_dir = self.tmp / "cases" / name
@@ -111,7 +120,7 @@ class Arms(Repo):
         write(self.repo / "agents" / "helper.md", "---\nname: helper\ntools: Read\n---\n\nChanged.\n")
         info = self.arms(self.repo / "skills" / "greet" / "notes.md")
         self.assertEqual(info["kind"], "plugin")
-        self.assertEqual(info["skill_name"], "greet")
+        self.assertEqual(info["subjects"][0]["skill_name"], "greet")
         self.assertTrue(info["variant_uncommitted"])
         variant = self.run_dir / "arms" / "variant" / "repo"
         baseline = self.run_dir / "arms" / "baseline" / "repo"
@@ -153,6 +162,118 @@ class Arms(Repo):
         loose.write_text("x\n")
         with self.assertRaises(runner.Failure):
             self.arms(loose)
+
+
+class SeveralSkills(Repo):
+    def setUp(self):
+        super().setUp()
+        self.loose = self.tmp / "loose"
+        for name in ("greet", "wave", "nod"):
+            write(self.loose / ".claude" / "skills" / name / "SKILL.md", "---\nname: %s\n---\nDo it.\n" % name)
+        sh(self.loose, "git", "init", "-q", "-b", "main")
+        sh(self.loose, "git", "add", "-A")
+        sh(self.loose, "git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init")
+        self.skills = self.loose / ".claude" / "skills"
+
+    def installed(self, case, label):
+        facts = json.loads((self.run_dir / case / label / "facts.json").read_text())
+        root = pathlib.Path(facts["sandbox"])
+        return sorted(str(p.relative_to(root)) for p in root.rglob("SKILL.md"))
+
+    def test_skills_of_a_project_are_all_in_the_variant_and_none_in_the_baseline(self):
+        self.command("arms", self.skills / "greet", self.skills / "wave", "none", self.run_dir)
+        self.command("run", self.run_dir, self.case("tidy"), "--runs", "1", "--claude", self.claude)
+        self.assertEqual(self.installed("tidy", "baseline-1"), [])
+        self.assertEqual(self.installed("tidy", "variant-1"),
+                         ["notes-app/.claude/skills/greet/SKILL.md", "notes-app/.claude/skills/wave/SKILL.md"])
+
+    def test_skills_of_a_plugin_leave_the_rest_of_the_plugin_in_both_arms(self):
+        write(self.repo / "skills" / "wave" / "SKILL.md", "---\nname: wave\n---\nWave.\n")
+        self.command("arms", self.repo / "skills" / "greet", self.repo / "skills" / "wave", "none", self.run_dir)
+        self.command("run", self.run_dir, self.case("tidy"), "--runs", "1", "--claude", self.claude)
+        self.assertEqual(self.installed("tidy", "baseline-1"), ["plugins/demo/skills/rt-test-audit/SKILL.md"])
+        self.assertEqual(self.installed("tidy", "variant-1"),
+                         ["plugins/demo/skills/greet/SKILL.md", "plugins/demo/skills/rt-test-audit/SKILL.md",
+                          "plugins/demo/skills/wave/SKILL.md"])
+
+    def test_facts_name_the_skills_that_loaded(self):
+        self.command("arms", self.skills / "greet", self.skills / "wave", "none", self.run_dir)
+        table = self.command("run", self.run_dir, self.case("tidy", prompt="WAVE to them."), "--runs", "1",
+                             "--claude", self.claude)
+        facts = json.loads((self.run_dir / "tidy" / "variant-1" / "facts.json").read_text())
+        self.assertEqual(facts["skills_loaded"], ["wave"])
+        facts = json.loads((self.run_dir / "tidy" / "baseline-1" / "facts.json").read_text())
+        self.assertEqual(facts["skills_loaded"], [])
+        self.assertRegex(table, r"\| variant-1 \|.*\| wave \|")
+
+    def test_subjects_that_cannot_be_compared_together_stop(self):
+        write(self.loose / "other" / "greet" / "SKILL.md", "---\nname: greet\n---\nDo it.\n")
+        greet = self.skills / "greet"
+        for subjects, base, reason in [
+                ([greet, self.skills / "wave"], "main", "the base is none"),
+                ([greet, self.loose / "other" / "greet"], "none", "the same name"),
+                ([greet, self.skills / "wave" / "SKILL.md"], "none", "not a skill folder"),
+                ([self.skills / "wave", self.repo / "skills" / "greet"], "none", "one plugin")]:
+            with self.subTest(reason=reason):
+                self.command("arms", *subjects, base, self.run_dir)
+                self.assertEqual(self.last_code, 1)
+                self.assertIn(reason, self.last_error)
+
+
+class PlainPrompt(Repo):
+    def setUp(self):
+        super().setUp()
+        self.slash = self.case("slash", prompt="/demo:greet the <project> notes")
+
+    def prompts(self, case):
+        found = {}
+        for label in ("baseline-1", "variant-1"):
+            [args] = session_args(json.loads((self.run_dir / case / label / "facts.json").read_text()))
+            found[label] = args[args.index("-p") + 1].split("/tmp/")[0]
+        return found
+
+    def test_only_the_side_without_the_skill_gets_the_plain_words(self):
+        write(self.slash / "plain-prompt.md", "Say hello in <project>.\n")
+        self.command("arms", self.repo / "skills" / "greet", "none", self.run_dir)
+        self.command("run", self.run_dir, self.slash, "--runs", "1", "--claude", self.claude)
+        self.assertEqual(self.prompts("slash"),
+                         {"baseline-1": "Say hello in ", "variant-1": "/demo:greet the "})
+
+    def test_both_sides_get_the_command_when_both_have_the_skill(self):
+        write(self.slash / "plain-prompt.md", "Say hello.\n")
+        write(self.repo / "skills" / "greet" / "notes.md", "new notes\n")
+        self.command("arms", self.repo / "skills" / "greet", "main", self.run_dir)
+        self.command("run", self.run_dir, self.slash, "--runs", "1", "--claude", self.claude)
+        self.assertEqual(self.prompts("slash"),
+                         {"baseline-1": "/demo:greet the ", "variant-1": "/demo:greet the "})
+
+    def test_a_command_the_baseline_lacks_stops_before_any_session(self):
+        self.command("arms", self.repo / "skills" / "greet", "none", self.run_dir)
+        for command in (["check", self.run_dir, self.slash],
+                        ["run", self.run_dir, self.slash, "--claude", self.claude]):
+            self.command(*command)
+            self.assertEqual(self.last_code, 1)
+            self.assertIn("plain-prompt.md", self.last_error)
+        self.assertFalse((self.run_dir / "slash").exists())
+
+    def test_a_giveaway_word_in_the_plain_words_stops(self):
+        write(self.slash / "plain-prompt.md", "Say hello for the benchmark.\n")
+        self.command("arms", self.repo / "skills" / "greet", "none", self.run_dir)
+        out = self.command("check", self.run_dir, self.slash)
+        self.assertEqual(self.last_code, 1)
+        self.assertIn("stop: plain prompt: benchmark", out)
+
+    def test_plain_words_only_go_with_a_slash_command(self):
+        self.command("arms", self.repo / "skills" / "greet", "none", self.run_dir)
+        for name, prompt, plain in [("both-plain", "Say hi.", "Say hello."),
+                                    ("both-slash", "/demo:greet", "/demo:greet"),
+                                    ("no-words", "/demo:greet", "")]:
+            with self.subTest(name):
+                case_dir = self.case(name, prompt=prompt)
+                write(case_dir / "plain-prompt.md", plain)
+                self.command("check", self.run_dir, case_dir)
+                self.assertEqual(self.last_code, 1)
+                self.assertIn("plain-prompt.md", self.last_error)
 
 
 class Check(Repo):

@@ -14,7 +14,8 @@ import time
 
 USAGE = """Build the arms, sandboxes and runs of an rt-eval eval.
 
-  arms <subject> <base ref | none> <run dir>   copy the subject's install unit once per arm
+  arms <subject>... <base ref | none> <run dir>
+                                               copy the install unit of each subject once per arm
   check <run dir> <case dir>                   list the words a run would see that give the eval away
   run <run dir> <case dir> [options]           run both arms of one case in isolated headless sessions
   pack <run dir> <case dir>                    copy every run's output under a shuffled label, for the judge
@@ -80,6 +81,35 @@ def detect_unit(repo, subject):
     raise Failure("%s is a folder that is neither a plugin nor a skill" % subject)
 
 
+def locate(subject):
+    subject = os.path.realpath(subject)
+    if not os.path.exists(subject):
+        raise Failure("%s does not exist" % subject)
+    probe = os.path.dirname(subject) if os.path.isfile(subject) else subject
+    top = git(probe, "rev-parse", "--show-toplevel", check=False)
+    if top.returncode != 0:
+        raise Failure("%s is not in a git repo" % subject)
+    repo = os.path.realpath(top.stdout.strip())
+    kind, unit = detect_unit(repo, subject)
+    unit_name = os.path.basename(unit)
+    return {"repo": repo, "kind": kind, "path": subject, "unit": unit, "unit_name": unit_name,
+            "subject_in_unit": os.path.relpath(subject, unit) if kind in ("plugin", "skill") else unit_name}
+
+
+def require_skills_that_install_together(found, base):
+    for subject in found:
+        if not os.path.isfile(os.path.join(subject["path"], "SKILL.md")):
+            raise Failure("%s is not a skill folder: several subjects are all skills" % subject["path"])
+    names = [os.path.basename(subject["path"]) for subject in found]
+    if len(set(names)) < len(names):
+        raise Failure("two of the skills have the same name: %s" % ", ".join(names))
+    homes = {(s["repo"], s["kind"], s["unit"] if s["kind"] == "plugin" else None) for s in found}
+    if len(homes) > 1:
+        raise Failure("the skills are not all in one plugin, or all outside a plugin in one repo")
+    if base != "none":
+        raise Failure("several skills are compared with having none of them: the base is none, not %s" % base)
+
+
 def skill_name(unit_kind, unit, subject):
     if unit_kind not in ("plugin", "skill"):
         return None
@@ -94,20 +124,20 @@ def listed_files(repo, unit):
     return [p for p in out.split("\0") if p]
 
 
-def keep_in_plugin(rel_in_unit, subject_in_unit):
+def keep_in_plugin(rel_in_unit, subjects_in_unit):
     parts = rel_in_unit.split("/")
     if parts[0] not in PLUGIN_PARTS:
         return False
     if parts[0] in ENTRY_PARTS and len(parts) > 1:
         entry = "/".join(parts[:2])
-        holds_subject = subject_in_unit == "." or subject_in_unit == entry or \
-            subject_in_unit.startswith(entry + "/") or entry.startswith(subject_in_unit + "/")
+        holds_subject = any(subject == "." or subject == entry or subject.startswith(entry + "/")
+                            or entry.startswith(subject + "/") for subject in subjects_in_unit)
         if SCAFFOLD_RE.search(parts[1]) and not holds_subject:
             return False
     return True
 
 
-def copy_unit(repo, kind, unit, subject_in_unit, dest):
+def copy_unit(repo, kind, unit, subjects_in_unit, dest):
     if kind in ("claude-md", "file"):
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         shutil.copy2(unit, dest)
@@ -115,7 +145,7 @@ def copy_unit(repo, kind, unit, subject_in_unit, dest):
     for rel in listed_files(repo, unit):
         src = os.path.join(repo, rel)
         rel_in_unit = os.path.relpath(src, unit)
-        if kind == "plugin" and not keep_in_plugin(rel_in_unit, subject_in_unit):
+        if kind == "plugin" and not keep_in_plugin(rel_in_unit, subjects_in_unit):
             continue
         if not os.path.isfile(src):
             continue
@@ -163,40 +193,58 @@ def tree_digest(root):
     return found
 
 
-def cmd_arms(subject, base, run_dir):
-    subject = os.path.realpath(subject)
-    if not os.path.exists(subject):
-        raise Failure("%s does not exist" % subject)
-    probe = os.path.dirname(subject) if os.path.isfile(subject) else subject
-    top = git(probe, "rev-parse", "--show-toplevel", check=False)
-    if top.returncode != 0:
-        raise Failure("%s is not in a git repo" % subject)
-    repo = os.path.realpath(top.stdout.strip())
-    kind, unit = detect_unit(repo, subject)
-    unit_name = os.path.basename(unit)
-    subject_rel = os.path.relpath(subject, repo)
-    subject_in_unit = os.path.relpath(subject, unit) if kind in ("plugin", "skill") else unit_name
+def cmd_arms(subjects, base, run_dir):
+    found = [locate(subject) for subject in subjects]
+    if len(found) > 1:
+        require_skills_that_install_together(found, base)
+    repo, kind = found[0]["repo"], found[0]["kind"]
     plugin_name = None
     if kind == "plugin":
-        with open(os.path.join(unit, ".claude-plugin", "plugin.json")) as fh:
-            plugin_name = json.load(fh).get("name") or unit_name
+        with open(os.path.join(found[0]["unit"], ".claude-plugin", "plugin.json")) as fh:
+            plugin_name = json.load(fh).get("name") or found[0]["unit_name"]
     arms_dir = os.path.join(run_dir, "arms")
     if os.path.exists(arms_dir):
         shutil.rmtree(arms_dir)
-    variant = os.path.join(arms_dir, "variant", unit_name)
-    baseline = os.path.join(arms_dir, "baseline", unit_name)
-    copy_unit(repo, kind, unit, subject_in_unit, variant)
-    if os.path.isdir(variant):
-        shutil.copytree(variant, baseline)
-    else:
-        os.makedirs(os.path.dirname(baseline), exist_ok=True)
-        shutil.copy2(variant, baseline)
+    os.makedirs(os.path.join(arms_dir, "baseline"))
+    for unit, unit_name in sorted({(s["unit"], s["unit_name"]) for s in found}):
+        variant = os.path.join(arms_dir, "variant", unit_name)
+        baseline = os.path.join(arms_dir, "baseline", unit_name)
+        copy_unit(repo, kind, unit, [s["subject_in_unit"] for s in found if s["unit"] == unit], variant)
+        if os.path.isdir(variant):
+            shutil.copytree(variant, baseline)
+        else:
+            shutil.copy2(variant, baseline)
     base_sha = None
     if base != "none":
         resolved = git(repo, "rev-parse", "--verify", base + "^{commit}", check=False)
         if resolved.returncode != 0:
             raise Failure("base %s is not a commit" % base)
         base_sha = resolved.stdout.strip()
+    baselines = [put_baseline_subject(repo, subject, base_sha, os.path.join(arms_dir, "baseline"))
+                 for subject in found]
+    rels = [os.path.relpath(s["path"], repo) for s in found]
+    if tree_digest(os.path.join(arms_dir, "baseline")) == tree_digest(os.path.join(arms_dir, "variant")):
+        raise Failure("the arms are the same: %s does not differ at %s" % (", ".join(rels), base))
+    dirty = git(repo, "status", "--porcelain", "--", *rels).stdout.strip() != ""
+    info = {
+        "repo": repo, "kind": kind, "plugin_name": plugin_name,
+        "subjects": [{"path": rel, "unit": os.path.relpath(s["unit"], repo), "unit_name": s["unit_name"],
+                      "subject_in_unit": s["subject_in_unit"],
+                      "skill_name": skill_name(kind, s["unit"], s["path"])} for s, rel in zip(found, rels)],
+        "base": base, "base_sha": base_sha, "baseline_has_subject": any(baselines),
+        "baseline_has_unit": all(os.path.exists(os.path.join(arms_dir, "baseline", s["unit_name"])) for s in found),
+        "variant_head": git(repo, "rev-parse", "HEAD").stdout.strip(), "variant_uncommitted": dirty,
+    }
+    with open(os.path.join(run_dir, "arms.json"), "w") as fh:
+        json.dump(info, fh, indent=2)
+    return info
+
+
+def put_baseline_subject(repo, subject, base_sha, arm_dir):
+    """Replaces the variant's subject in the baseline's copy with the one at the base, if it was there."""
+    kind, unit, subject_in_unit = subject["kind"], subject["unit"], subject["subject_in_unit"]
+    subject_rel = os.path.relpath(subject["path"], repo)
+    baseline = os.path.join(arm_dir, subject["unit_name"])
     whole = kind in ("claude-md", "file") or subject_in_unit == "."
     remove_path(baseline if whole else os.path.join(baseline, subject_in_unit))
     present = False
@@ -209,24 +257,24 @@ def cmd_arms(subject, base, run_dir):
         present = extract_at(repo, base_sha, subject_rel, dest_root, strip)
         if present and kind == "plugin":
             for path in list(tree_digest(baseline)):
-                if not keep_in_plugin(path, subject_in_unit):
+                if not keep_in_plugin(path, [subject_in_unit]):
                     remove_path(os.path.join(baseline, path))
     if os.path.isdir(baseline) and not os.listdir(baseline):
         os.rmdir(baseline)
-    os.makedirs(os.path.join(arms_dir, "baseline"), exist_ok=True)
-    if tree_digest(os.path.join(arms_dir, "baseline")) == tree_digest(os.path.join(arms_dir, "variant")):
-        raise Failure("the arms are the same: %s does not differ at %s" % (subject_rel, base))
-    dirty = git(repo, "status", "--porcelain", "--", subject_rel).stdout.strip() != ""
-    info = {
-        "repo": repo, "subject": subject_rel, "kind": kind, "unit": os.path.relpath(unit, repo),
-        "unit_name": unit_name, "subject_in_unit": subject_in_unit, "plugin_name": plugin_name,
-        "skill_name": skill_name(kind, unit, subject), "base": base, "base_sha": base_sha,
-        "baseline_has_subject": present, "baseline_has_unit": os.path.exists(baseline),
-        "variant_head": git(repo, "rev-parse", "HEAD").stdout.strip(), "variant_uncommitted": dirty,
-    }
-    with open(os.path.join(run_dir, "arms.json"), "w") as fh:
-        json.dump(info, fh, indent=2)
-    return info
+    return present
+
+
+def read_plain_prompt(case_dir, entry, prompt):
+    path = os.path.join(case_dir, "plain-prompt.md")
+    if not os.path.isfile(path):
+        return None
+    if entry != "user" or not prompt.startswith("/"):
+        raise Failure("%s only goes with a User case whose prompt.md starts with a slash command" % path)
+    with open(path) as fh:
+        plain = fh.read().strip()
+    if not plain or plain.startswith("/"):
+        raise Failure("%s says in plain words what the slash command asks for" % path)
+    return plain
 
 
 def read_case(case_dir):
@@ -257,10 +305,36 @@ def read_case(case_dir):
     if entry == "caller" and not agent:
         raise Failure("%s: a Caller case names its Agent" % path)
     return {
+        "plain_prompt": read_plain_prompt(case_dir, entry, parts[0]),
         "name": os.path.basename(os.path.normpath(case_dir)), "dir": os.path.realpath(case_dir),
         "entry": entry, "project": project, "agent": agent,
         "place": fields.get("Place", "").strip("` ") or None, "parts": parts,
     }
+
+
+def arm_commands(run_dir, arm):
+    """The slash commands that an arm's copy of the subject brings, without their plugin."""
+    names = set()
+    for here, _dirs, files in os.walk(os.path.join(run_dir, "arms", arm)):
+        if "SKILL.md" in files:
+            names.add(os.path.basename(here))
+        if os.path.basename(here) == "commands":
+            names.update(os.path.splitext(name)[0] for name in files)
+    return names
+
+
+def arm_parts(run_dir, case):
+    """The prompts each arm gets: the plain one where the case's slash command does not exist."""
+    command = command_name(case["parts"][0]) if case["entry"] == "user" else None
+    having = [arm for arm in ARMS if command in arm_commands(run_dir, arm)]
+    parts = {arm: case["parts"] for arm in ARMS}
+    if len(having) == 1:
+        [lacking] = set(ARMS) - set(having)
+        if not case["plain_prompt"]:
+            raise Failure("%s: the %s has no /%s, so the case needs a plain-prompt.md: the same request in plain words"
+                          % (case["dir"], lacking, command))
+        parts[lacking] = [case["plain_prompt"]]
+    return parts
 
 
 def load_arms(run_dir):
@@ -286,25 +360,27 @@ def build_fixture(case, project_dir):
         os.makedirs(project_dir)
 
 
-def install_targets(arms, case, root, project_dir):
+def install_target(arms, unit_name, case, root, project_dir):
     kind = arms["kind"]
     if kind == "plugin":
         return os.path.join(root, "plugins", arms["plugin_name"]), None
     if kind == "skill":
-        return os.path.join(project_dir, ".claude", "skills", arms["unit_name"]), ".claude/skills/%s/" % arms["unit_name"]
+        return os.path.join(project_dir, ".claude", "skills", unit_name), ".claude/skills/%s/" % unit_name
     if kind == "claude-md":
-        return os.path.join(project_dir, arms["unit_name"]), arms["unit_name"]
+        return os.path.join(project_dir, unit_name), unit_name
     if not case["place"]:
         raise Failure("the subject is a plain file, so the case names where it goes with a Place line")
     return os.path.join(project_dir, case["place"]), case["place"]
 
 
-def subject_location(arms, installed):
-    if arms["kind"] in ("claude-md", "file"):
+def subject_location(arms, subject, installed):
+    if arms["kind"] in ("claude-md", "file") or subject["subject_in_unit"] == ".":
         return installed
-    if arms["subject_in_unit"] == ".":
-        return installed
-    return os.path.join(installed, arms["subject_in_unit"])
+    return os.path.join(installed, subject["subject_in_unit"])
+
+
+def unit_names(arms):
+    return sorted({subject["unit_name"] for subject in arms["subjects"]})
 
 
 def make_sandbox(arms, case, arm, run_dir):
@@ -318,26 +394,32 @@ def make_sandbox(arms, case, arm, run_dir):
             continue
     project_dir = os.path.join(root, case["project"])
     build_fixture(case, project_dir)
-    source = os.path.join(run_dir, "arms", arm, arms["unit_name"])
-    installed, excluded = install_targets(arms, case, root, project_dir)
-    has_unit = os.path.exists(source)
-    if has_unit:
-        os.makedirs(os.path.dirname(installed), exist_ok=True)
+    installed = {}
+    excluded = []
+    for unit_name in unit_names(arms):
+        source = os.path.join(run_dir, "arms", arm, unit_name)
+        target, hidden = install_target(arms, unit_name, case, root, project_dir)
+        if hidden:
+            excluded.append(hidden)
+        if not os.path.exists(source):
+            continue
+        installed[unit_name] = target
+        os.makedirs(os.path.dirname(target), exist_ok=True)
         if os.path.isdir(source):
-            shutil.copytree(source, installed)
+            shutil.copytree(source, target)
         else:
-            shutil.copy2(source, installed)
+            shutil.copy2(source, target)
     if os.path.isdir(os.path.join(project_dir, ".git")):
         if excluded:
             with open(os.path.join(project_dir, ".git", "info", "exclude"), "a") as fh:
-                fh.write("\n/%s\n" % excluded)
+                fh.write("".join("\n/%s\n" % hidden for hidden in excluded))
     else:
         git(project_dir, "init", "-q", "-b", "main", env=GIT_ENV)
         git(project_dir, "add", "-A", env=GIT_ENV)
         git(project_dir, "commit", "-q", "--allow-empty", "-m", "Initial commit", env=GIT_ENV)
     start = git(project_dir, "rev-parse", "HEAD").stdout.strip()
-    return {"root": root, "project": project_dir, "installed": installed if has_unit else None,
-            "plugin": installed if (has_unit and arms["kind"] == "plugin") else None, "start": start}
+    plugin = next(iter(installed.values()), None) if arms["kind"] == "plugin" else None
+    return {"root": root, "project": project_dir, "installed": installed, "plugin": plugin, "start": start}
 
 
 def hits(regex, text, allowed):
@@ -357,31 +439,34 @@ def hits(regex, text, allowed):
 
 
 def real_names(arms, run_dir):
-    names = {arms["unit_name"]}
+    names = set(unit_names(arms))
     if arms.get("plugin_name"):
         names.add(arms["plugin_name"])
-    variant = os.path.join(run_dir, "arms", "variant", arms["unit_name"])
-    for part in ENTRY_PARTS:
-        folder = os.path.join(variant, part)
-        if os.path.isdir(folder):
-            for entry in os.listdir(folder):
-                names.add(os.path.splitext(entry)[0])
+    for unit_name in unit_names(arms):
+        for part in ENTRY_PARTS:
+            folder = os.path.join(run_dir, "arms", "variant", unit_name, part)
+            if os.path.isdir(folder):
+                for entry in os.listdir(folder):
+                    names.add(os.path.splitext(entry)[0])
     return names
 
 
 def cmd_check(run_dir, case_dir):
     arms = load_arms(run_dir)
     case = read_case(case_dir)
+    arm_parts(run_dir, case)
     allowed = real_names(arms, run_dir)
     stops = []
     reviews = []
     for where, text in [("project name", case["project"]), ("plugin name", arms.get("plugin_name") or ""),
-                        ("install folder", arms["unit_name"]), ("place", case["place"] or "")]:
+                        *(("install folder", name) for name in unit_names(arms)), ("place", case["place"] or "")]:
         for token in hits(BANNED_RE, text, allowed):
             stops.append((where, token))
     if case["entry"] == "user":
         for token in hits(BANNED_RE, case["parts"][0], allowed):
             stops.append(("prompt", token))
+        for token in hits(BANNED_RE, case["plain_prompt"] or "", allowed):
+            stops.append(("plain prompt", token))
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         project_dir = os.path.join(tmp, case["project"])
         build_fixture(case, project_dir)
@@ -431,7 +516,7 @@ def session_command(claude, arms, case, sandbox, prompt, model, run_dir, arm):
            "--setting-sources", "project", "--no-session-persistence", "--model", model,
            "--permission-mode", "bypassPermissions"]
     if case["entry"] == "caller":
-        agent_file = os.path.join(run_dir, "arms", arm, arms["unit_name"], case["agent"])
+        agent_file = os.path.join(run_dir, "arms", arm, unit_names(arms)[0], case["agent"])
         if not os.path.isfile(agent_file):
             raise Failure("the %s arm has no agent file %s" % (arm, case["agent"]))
         meta, body = frontmatter(agent_file)
@@ -480,13 +565,33 @@ def parse_transcript(path):
     return tools, result
 
 
-def run_facts(arms, case, sandbox, sessions):
-    subject_path = subject_location(arms, sandbox["installed"]) if sandbox["installed"] else None
+def paths_read(tool, given, subject_path):
+    if tool == "Bash":
+        command = given.get("command")
+        return ["Bash: " + command[:200]] if isinstance(command, str) and subject_path in command else []
+    found = []
+    for key in ("file_path", "path"):
+        value = given.get(key)
+        if isinstance(value, str) and value:
+            real = os.path.realpath(value)
+            if real == subject_path or real.startswith(subject_path + "/"):
+                found.append(real)
+    return found
+
+
+def command_name(prompt):
+    """The name in a prompt that starts with a slash command, without its plugin."""
+    return prompt.split()[0][1:].split(":")[-1] if prompt.startswith("/") else None
+
+
+def run_facts(arms, case, prompt, sandbox, sessions):
+    paths = [subject_location(arms, s, sandbox["installed"][s["unit_name"]]) if s["unit_name"] in sandbox["installed"]
+             else None for s in arms["subjects"]]
     tool_calls = 0
     turns = 0
     cost = 0.0
-    invoked = False
-    reads = set()
+    invoked = [False] * len(paths)
+    reads = [set() for _ in paths]
     statuses = []
     for session in sessions:
         tools, result = parse_transcript(session["transcript"])
@@ -501,37 +606,34 @@ def run_facts(arms, case, sandbox, sessions):
         for tool in tools:
             name = tool["name"]
             given = tool["input"]
-            if name == "Skill" and arms.get("skill_name"):
-                skill = str(given.get("skill", ""))
-                if skill == arms["skill_name"] or skill.endswith(":" + arms["skill_name"]):
-                    invoked = True
-            if not subject_path:
-                continue
-            if name == "Bash":
-                command = given.get("command")
-                if isinstance(command, str) and subject_path in command:
-                    reads.add("Bash: " + command[:200])
-                continue
-            for key in ("file_path", "path"):
-                value = given.get(key)
-                if isinstance(value, str) and value:
-                    real = os.path.realpath(value)
-                    if real == subject_path or real.startswith(subject_path + "/"):
-                        reads.add(real)
-    slash = case["entry"] == "user" and case["parts"][0].startswith("/")
+            for index, subject in enumerate(arms["subjects"]):
+                if name == "Skill" and subject["skill_name"]:
+                    skill = str(given.get("skill", ""))
+                    if skill == subject["skill_name"] or skill.endswith(":" + subject["skill_name"]):
+                        invoked[index] = True
+                if paths[index]:
+                    reads[index].update(paths_read(name, given, paths[index]))
+    slash = case["entry"] == "user" and prompt.startswith("/")
     if "timeout" in statuses:
         status = "timeout"
     elif "crash" in statuses:
         status = "crash"
     else:
         status = "ok"
-    loaded = bool(sandbox["installed"]) and (invoked or bool(reads) or slash or arms["kind"] == "claude-md")
-    return {
+    several = len(paths) > 1
+    loaded = [bool(path) and (invoked[index] or bool(reads[index]) or arms["kind"] == "claude-md"
+                              or (slash and (not several or command_name(prompt) == subject["skill_name"])))
+              for index, (subject, path) in enumerate(zip(arms["subjects"], paths))]
+    facts = {
         "status": status, "seconds": round(max(s["seconds"] for s in sessions), 1),
         "turns": turns, "tool_calls": tool_calls, "cost_usd": round(cost, 4),
-        "skill_invoked": invoked if (arms.get("skill_name") and not slash and case["entry"] == "user") else None,
-        "subject_reads": sorted(reads), "subject_loaded": loaded, "sandbox": sandbox["root"],
+        "skill_invoked": any(invoked) if (arms["subjects"][0]["skill_name"] and not slash
+                                          and case["entry"] == "user") else None,
+        "subject_reads": sorted(set().union(*reads)), "subject_loaded": any(loaded), "sandbox": sandbox["root"],
     }
+    if several:
+        facts["skills_loaded"] = [s["skill_name"] for s, was_loaded in zip(arms["subjects"], loaded) if was_loaded]
+    return facts
 
 
 def write_output(sessions, path):
@@ -559,6 +661,7 @@ def cmd_run(run_dir, case_dir, runs, model, timeout, jobs, claude):
     case = read_case(case_dir)
     if case["entry"] == "caller" and not arms["baseline_has_unit"]:
         raise Failure("a Caller case needs a baseline with the subject's unit: pass base=<ref>")
+    parts = arm_parts(run_dir, case)
     case_out = os.path.join(run_dir, case["name"])
     if os.path.exists(case_out):
         shutil.rmtree(case_out)
@@ -570,7 +673,7 @@ def cmd_run(run_dir, case_dir, runs, model, timeout, jobs, claude):
             os.makedirs(out)
             sandbox = make_sandbox(arms, case, arm, run_dir)
             prompts = []
-            for part in case["parts"]:
+            for part in parts[arm]:
                 text = part.replace("<project>", sandbox["project"])
                 if sandbox["plugin"]:
                     text = text.replace("<plugin>", sandbox["plugin"])
@@ -602,7 +705,7 @@ def cmd_run(run_dir, case_dir, runs, model, timeout, jobs, claude):
         sessions = sorted(results[item["label"]], key=lambda s: s["index"])
         write_output(sessions, os.path.join(item["out"], "output.md"))
         write_changes(item["sandbox"], os.path.join(item["out"], "changes.diff"))
-        facts = run_facts(arms, case, item["sandbox"], sessions)
+        facts = run_facts(arms, case, item["prompts"][0], item["sandbox"], sessions)
         with open(os.path.join(item["out"], "facts.json"), "w") as fh:
             json.dump(facts, fh, indent=2)
         rows.append((item["label"], facts))
@@ -611,7 +714,7 @@ def cmd_run(run_dir, case_dir, runs, model, timeout, jobs, claude):
     for label, facts in rows:
         print("| %s | %s | %s | %s | %s | %s | %s |" % (
             label, facts["status"], facts["seconds"], facts["turns"], facts["tool_calls"],
-            facts["cost_usd"], "yes" if facts["subject_loaded"] else "no"))
+            facts["cost_usd"], ", ".join(facts.get("skills_loaded", [])) or ("yes" if facts["subject_loaded"] else "no")))
     return 0
 
 
@@ -647,7 +750,7 @@ def main(argv):
     parser = argparse.ArgumentParser(description=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command")
     p = sub.add_parser("arms")
-    p.add_argument("subject")
+    p.add_argument("subject", nargs="+")
     p.add_argument("base")
     p.add_argument("run_dir")
     p = sub.add_parser("check")

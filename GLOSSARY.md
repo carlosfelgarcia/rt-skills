@@ -299,7 +299,7 @@ A comparison of two arms, the baseline and the variant, on the same cases, to le
 _Avoid_: test, benchmark, experiment, arena
 
 **Subject**:
-The instruction text that an eval judges: a skill, a rule or brief file, a section of a CLAUDE.md, or a prompt, in any repo. A process counts only when it is written as instructions an agent follows.
+The instruction text that an eval judges: a skill, a rule or brief file, a section of a CLAUDE.md, or a prompt, in any repo. A process counts only when it is written as instructions an agent follows. Several skills that only work together are one subject.
 _Avoid_: skill under test, target, prompt
 
 **Baseline**:
@@ -325,6 +325,10 @@ _Avoid_: grader, evaluator, scorer
 **Entry**:
 How a case's runs start: **User** (the prompt a user would type, or the slash command for a skill only a user can start) or **Caller** (the exact prompt a parent skill gives one of its agents, run as that agent).
 _Avoid_: mode, trigger
+
+**Plain prompt**:
+The same request as a case's slash command, in the words of a user who doesn't have the skill. The arm without the skill gets it, and the judge sees it as the task.
+_Avoid_: second prompt, baseline prompt, fallback prompt
 
 **Answer key**:
 The known right answers of a case, such as the seeded bugs a reviewer should find, against which each run's output is checked.

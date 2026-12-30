@@ -18,7 +18,7 @@ Note each score outside its item's range, and each other finding that names a re
 1. Run `<runner> pack <run folder> <case dir>`. It copies each run's `output.md` and `changes.diff` under a shuffled label (`project-a`, `project-b`, …), prints the pack folder and the labels, and writes the key to `pack-key.json`. Leave the key closed until step 4.
 2. Start the **judge**, one agent for all the labels of the case. With no `judge=`, one `Agent` call, `subagent_type` `rt-skills:rt-eval-judge`, `model: "opus"`, or the Claude model `judge=` names. With `judge=<provider>/<model>`, one delegated agent, as "Agents" in `<skill>/../rt-code-review/panel.md` defines it. The prompt:
    - "You are the judge. Read `<skill>/judge-brief.md`, then follow it."
-   - "## Task", then `prompt.md` as written.
+   - "## Task", then the case's `plain-prompt.md` when it has one, and `prompt.md` when it doesn't, as written. A slash command would tell the judge that one side had a skill.
    - "## Rubric", then `rubric.md`.
    - "## Runs", then the pack folder and the labels.
    - Only when a criterion is marked `(process)`: "## Run facts", then for each label its `subject_loaded`, `skill_invoked`, `subject_reads` and `tool_calls` from `facts.json`, through the key.
@@ -41,5 +41,5 @@ Note each score outside its item's range, and each other finding that names a re
 Each of these goes in the report's Flags list, with the run's label:
 
 - `status` is `timeout` or `crash`.
-- `subject_loaded` is false in a run whose arm has the subject: the variant, or a baseline whose `arms.json` has `baseline_has_subject` true. Its subject never triggered, which says nothing yet about the subject's quality.
+- `subject_loaded` is false in a run whose arm has the subject: the variant, or a baseline whose `arms.json` has `baseline_has_subject` true. Its subject never triggered, which says nothing yet about the subject's quality. With several skills, it is false when none of them loaded: name in the flag any skill that `skills_loaded` lacks in every variant run.
 - A score outside its range, an other finding that names a real issue, or a disagreement with the judge.
