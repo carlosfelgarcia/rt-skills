@@ -234,8 +234,10 @@ class PlainPrompt(Repo):
     def prompts(self, case):
         found = {}
         for label in ("baseline-1", "variant-1"):
-            [args] = session_args(json.loads((self.run_dir / case / label / "facts.json").read_text()))
-            found[label] = args[args.index("-p") + 1].split("/tmp/")[0]
+            facts = json.loads((self.run_dir / case / label / "facts.json").read_text())
+            [args] = session_args(facts)
+            project = os.path.join(facts["sandbox"], "notes-app")
+            found[label] = args[args.index("-p") + 1].strip().replace(project, "PROJECT")
         return found
 
     def test_only_the_arm_without_the_skill_gets_the_plain_prompt(self):
@@ -243,7 +245,7 @@ class PlainPrompt(Repo):
         self.command("arms", self.repo / "skills" / "greet", "none", self.run_dir)
         self.command("run", self.run_dir, self.slash, "--runs", "1", "--claude", self.claude)
         self.assertEqual(self.prompts("slash"),
-                         {"baseline-1": "Say hello in ", "variant-1": "/demo:greet the "})
+                         {"baseline-1": "Say hello in PROJECT.", "variant-1": "/demo:greet the PROJECT notes"})
 
     def test_both_arms_get_the_command_when_both_have_the_skill(self):
         write(self.slash / "plain-prompt.md", "Say hello.\n")
@@ -251,7 +253,7 @@ class PlainPrompt(Repo):
         self.command("arms", self.repo / "skills" / "greet", "main", self.run_dir)
         self.command("run", self.run_dir, self.slash, "--runs", "1", "--claude", self.claude)
         self.assertEqual(self.prompts("slash"),
-                         {"baseline-1": "/demo:greet the ", "variant-1": "/demo:greet the "})
+                         {"baseline-1": "/demo:greet the PROJECT notes", "variant-1": "/demo:greet the PROJECT notes"})
 
     def test_a_command_the_baseline_lacks_stops_before_any_session(self):
         self.command("arms", self.repo / "skills" / "greet", "none", self.run_dir)
