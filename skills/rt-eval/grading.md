@@ -1,12 +1,12 @@
 # Grading
 
-Grade each case, then the eval. A run's files are in `<run folder>/<case>/<arm>-<n>/`: `output.md` (its final reply, by part), `changes.diff` (what it changed in the project) and `facts.json` (from its transcript). A run whose `status` is `timeout` or `crash` misses every answer-key item and gets 1 on every rubric criterion.
+Grade each case, then the eval. A run's files are in `<run folder>/<case>/<arm>-<n>/`: `output.md` (its final reply, by part), `changes.diff` (what it changed in every repo of its sandbox, as "Repos beside the project" in `case-format.md` describes), `facts.json` (from its transcript) and, when the case has stand-in commands, `calls.json` (each call it made to one, with its input). A run whose `status` is `timeout` or `crash` misses every answer-key item and gets 1 on every rubric criterion.
 
 An arm **catches** an item when more than half its runs catch it: 2 of 3 by default. Runs sample, so one run is never a result.
 
 ## Answer key
 
-Read every run's `output.md` and `changes.diff` end to end, and judge each against the case's `answer-key.md` and its "How to judge a run". Fill a table with one row per item and one column per run, `baseline-1` to `variant-<N>`: in each cell, how the run caught it (such as `Q2 (8)`: the finding's ID and score) or `—`. Then add two columns, `Baseline` and `Variant`, each with `caught (k of N)` or `missed (k of N)`, and a last row with each run's count of other findings.
+Read every run's `output.md`, `changes.diff` and any `calls.json` end to end, and judge each against the case's `answer-key.md` and its "How to judge a run". Fill a table with one row per item and one column per run, `baseline-1` to `variant-<N>`: in each cell, how the run caught it (such as `Q2 (8)`: the finding's ID and score) or `—`. Then add two columns, `Baseline` and `Variant`, each with `caught (k of N)` or `missed (k of N)`, and a last row with each run's count of other findings.
 
 Note each score outside its item's range, and each other finding that names a real issue the key does not list: that means the anchors, the fixture or the key need work, and the report says which.
 
@@ -15,10 +15,10 @@ Note each score outside its item's range, and each other finding that names a re
 
 ## Rubric
 
-1. Run `<runner> pack <run folder> <case dir>`. It copies each run's `output.md` and `changes.diff` under a shuffled label (`project-a`, `project-b`, …), prints the pack folder and the labels, and writes the key to `pack-key.json`. Leave the key closed until step 4.
+1. Run `<runner> pack <run folder> <case dir>`. It copies each run's `output.md`, `changes.diff` and any `calls.json` under a shuffled label (`project-a`, `project-b`, …), prints the pack folder and the labels, and writes the key to `pack-key.json`. Leave the key closed until step 4.
 2. Start the **judge**, one agent for all the labels of the case. With no `judge=`, one `Agent` call, `subagent_type` `rt-skills:rt-eval-judge`, `model: "opus"`, or the Claude model `judge=` names. With `judge=<provider>/<model>`, one delegated agent, as "Agents" in `<skill>/../rt-code-review/panel.md` defines it. The prompt:
    - "You are the judge. Read `<skill>/judge-brief.md`, then follow it."
-   - "## Task", then `prompt.md` as written.
+   - "## Task", then the case's `plain-prompt.md` when it has one, and `prompt.md` when it doesn't, as written. A slash command would tell the judge that one arm had a skill.
    - "## Rubric", then `rubric.md`.
    - "## Runs", then the pack folder and the labels.
    - Only when a criterion is marked `(process)`: "## Run facts", then for each label its `subject_loaded`, `skill_invoked`, `subject_reads` and `tool_calls` from `facts.json`, through the key.
@@ -41,5 +41,5 @@ Note each score outside its item's range, and each other finding that names a re
 Each of these goes in the report's Flags list, with the run's label:
 
 - `status` is `timeout` or `crash`.
-- `subject_loaded` is false in a run whose arm has the subject: the variant, or a baseline whose `arms.json` has `baseline_has_subject` true. Its subject never triggered, which says nothing yet about the subject's quality.
+- `subject_loaded` is false in a run whose arm has the subject: the variant, or a baseline whose `arms.json` has `baseline_has_subject` true. Its subject never triggered, which says nothing yet about the subject's quality. With several skills, it is false when none of them loaded: name in the flag any skill that `skills_loaded` lacks in every variant run.
 - A score outside its range, an other finding that names a real issue, or a disagreement with the judge.

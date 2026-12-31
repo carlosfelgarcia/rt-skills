@@ -2,7 +2,7 @@
 name: rt-eval
 description: Eval a skill, rule, brief, CLAUDE.md or prompt by running agents with and without the change on the same cases, in isolated headless sessions. Grades both and says whether the change is Good, Needs more work or Inconclusive.
 disable-model-invocation: true
-argument-hint: "<subject path> [base=<ref> | base=none] [runs=<N>] [model=<model>] [judge=<model | provider/model>] [timeout=<minutes>]"
+argument-hint: "<subject path>... [base=<ref> | base=none] [runs=<N>] [model=<model>] [judge=<model | provider/model>] [timeout=<minutes>]"
 ---
 
 # RT eval
@@ -15,11 +15,11 @@ The eval is **blind**. A run sees an ordinary task in an ordinary project, with 
 
 ## 1. Resolve the subject
 
-The first argument is the subject's path. After it, in any order: `base=<ref>` or `base=none`, `runs=<N>` (default 3), `model=<model>` (default `opus`), `judge=<model>` or `judge=<provider>/<model>` (default: a Claude judge on `opus`), and `timeout=<minutes>` (default 20). Stop with one sentence when the path is missing, another argument is none of these, or `claude` is not on the PATH.
+The first argument is the subject's path, or the paths of several skill folders when they only work together: they are then one subject. After the paths, in any order: `base=<ref>` or `base=none`, `runs=<N>` (default 3), `model=<model>` (default `opus`), `judge=<model>` or `judge=<provider>/<model>` (default: a Claude judge on `opus`), and `timeout=<minutes>` (default 20). Stop with one sentence when a path is missing, another argument is none of these, or `claude` is not on the PATH.
 
-With no `base`, the base is `git merge-base <default> HEAD` in the subject's repo, `<default>` being `git symbolic-ref --short refs/remotes/origin/HEAD` without its `origin/`, or `main` when that fails.
+Several skills always have `base=none`: the variant has all of them and the baseline none. For one subject with no `base`, the base is `git merge-base <default> HEAD` in the subject's repo, `<default>` being `git symbolic-ref --short refs/remotes/origin/HEAD` without its `origin/`, or `main` when that fails.
 
-Make the run folder `/tmp/rt-eval/runs/<subject name>-<YYYYmmdd-HHMMSS>/` and run `<runner> arms <subject> <base> <run folder>`. It copies the subject's install unit (its plugin, its skill, the `CLAUDE.md`, or the file) once per arm, with only the subject different between the two, and prints `arms.json`. On `error:`, stop and show it.
+Make the run folder `/tmp/rt-eval/runs/<subject name>-<YYYYmmdd-HHMMSS>/`, named after the first skill when there are several, and run `<runner> arms <subject>... <base> <run folder>`. It copies the subject's install unit (its plugin, its skill, the `CLAUDE.md`, or the file) once per arm, with only the subject different between the two, and prints `arms.json`. On `error:`, stop and show it.
 
 With `judge=<provider>/<model>`, resolve the judge as "1. Resolve the panelists" of `<skill>/../rt-code-review/panel.md` resolves the other panelist. A Claude judge takes the short form, such as `judge=sonnet`.
 
@@ -27,16 +27,16 @@ With `judge=<provider>/<model>`, resolve the judge as "1. Resolve the panelists"
 
 ## 2. Find or draft the cases
 
-The cases are in the subject's repo, in the format of [`case-format.md`](case-format.md). Read the `Covers` line of every `evals/*/*/case.md` and `evals/private/*/*/case.md`: a case applies when one of its paths is the subject, sits inside it or holds it. Use every case that applies.
+The cases are in the subject's repo, in the format of [`case-format.md`](case-format.md). Read the `Covers` line of every `evals/*/*/case.md` and `evals/private/*/*/case.md`: a case applies when one of its paths is the subject, sits inside it or holds it. With several skills, that must be true of each of them. Use every case that applies.
 
 When none applies, draft them:
 
 1. Ask the user one question: what should the subject make an agent do better? Their answer is what counts as success.
 2. Draft the cases as "Drafting a case" in `case-format.md` says.
-3. Show each draft's `case.md`, `prompt.md`, answer key or rubric, and the fixture's file list with the files that matter to the job, with `send_to_user` (in the reply outside T3). Ask the user to approve them or say what to change, and whether a fixture holds code that must stay private. Revise until they approve.
+3. Show each draft's `case.md`, `prompt.md`, `plain-prompt.md` when it has one, its `commands/`, answer key or rubric, and the fixture's file list with the files that matter to the job, with `send_to_user` (in the reply outside T3). Ask the user to approve them or say what to change, and whether a fixture holds code that must stay private. Revise until they approve.
 4. Write the approved cases, with a `results.md` that holds only the table header.
 
-A Caller case needs the baseline's copy of the plugin: with `base=none`, stop with one sentence that asks for `base=<ref>`.
+A Caller case needs the baseline's copy of the plugin: with `base=none`, stop with one sentence that asks for `base=<ref>`, or for a User case when there are several skills.
 
 **Done when** every case to run has the files `case-format.md` requires, and the user has approved every new case.
 
@@ -44,8 +44,8 @@ A Caller case needs the baseline's copy of the plugin: with `base=none`, stop wi
 
 Run `<runner> check <run folder> <case dir>` for each case. It lists each banned word (`eval`, `test`, `judge`, `rubric`, `score` and the others in `runner.py`) that a run would see:
 
-- `stop:` lines are in a name that the run's paths show (the project, the plugin, the installed subject) or in a User prompt. Show each one to the user with a rewording, and run the check again once it is fixed.
-- `review:` lines are in the fixture's file names, text files or commit messages. A hit passes when it is the project's own ordinary content, such as a `Tests/` folder or a `test` script. A hit that tells the run what is measured, such as a comment on a planted bug or a note about the eval, gets the same treatment as a `stop:` line.
+- `stop:` lines are in a name that the run's paths show (the project, the plugin, the installed subject) or in a User case's prompt or plain prompt. Show each one to the user with a rewording, and run the check again once it is fixed.
+- `review:` lines are in the names and text of the fixture and of the case's `commands/`, or in the commit messages and branch names of the repos the fixture builds. A hit passes when it is the project's own ordinary content, such as a `Tests/` folder or a `test` script. A hit that tells the run what is measured, such as a comment on a planted bug or a note about the eval, gets the same treatment as a `stop:` line.
 
 The subject's own names and text are never checked: they are what the eval measures.
 
@@ -70,7 +70,7 @@ Follow [`grading.md`](grading.md) for each case and then for the eval.
 Write `<run folder>/report.md` with one `Write`:
 
 ```
-# Eval: `<subject>`
+# Eval: `<subject>`<, one per skill when there are several>
 
 - Kind: <kind from arms.json>
 - Variant: <short HEAD SHA><, with uncommitted changes>

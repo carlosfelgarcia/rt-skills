@@ -23,3 +23,4 @@ Status: accepted.
 - A case that needs part of the user's setup plants it in the fixture.
 - Everything a run sees, but not the subject or the fixture's own source, is checked against the playbook's banned words (`eval`, `test`, `judge`, `rubric`, `score` and the rest, plus `baseline` and `variant`) before any run starts.
 - The reviewer replays in `evals/` move into rt-eval's case format, and `rt-eval` replaces their manual procedures.
+- When one arm lacks the slash command that a case starts with, the arms get different prompts: the command, and the same request in plain words. The command alone would leave that arm with nothing to do, and a request in plain words can't start a skill that only a user may start. How well the plain words match the command then bears on the result, so the user approves both.
